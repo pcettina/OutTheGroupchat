@@ -14,6 +14,7 @@ vi.mock('@/lib/prisma', () => ({
       create: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
+      deleteMany: vi.fn(),
     },
     tripMember: {
       findFirst: vi.fn(),
@@ -201,6 +202,7 @@ vi.mock('@/lib/prisma', () => ({
       create: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
+      deleteMany: vi.fn(),
       upsert: vi.fn(),
       count: vi.fn(),
       findUnique: vi.fn(),
@@ -233,6 +235,7 @@ vi.mock('@/lib/prisma', () => ({
       createMany: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
+      deleteMany: vi.fn(),
       upsert: vi.fn(),
       count: vi.fn(),
       findUnique: vi.fn(),

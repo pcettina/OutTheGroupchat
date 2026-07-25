@@ -9,12 +9,15 @@
  *   3. Most-recent Crew-edge creation (i.e. the freshest Crew connection).
  *   4. Alphabetical (final tiebreaker).
  *
- * v1 scope: priorities 1, 3, 4 ship. Priority 2 is deferred — it requires
- * joining DM, CheckIn, and RSVP tables which adds query cost and isn't
- * critical for v1 correctness. The R24 follow-up sub-question (event-context
- * detection) lands here as: priority 1 fires when the caller passes
- * `subCrewMemberIds` (typically resolved from `?subCrewId=` on the route);
- * absent that, the rule falls back through 3 → 4.
+ * v1 scope: priorities 1, 3, 4 ship. Priority 2 (most-recently-interacted
+ * mutual Crew member, last 90 days) is now supported but **opt-in**: the caller
+ * supplies `lastInteractedByAnchor` (anchorId → last-interaction timestamp,
+ * already windowed to 90 days). When that map is absent or has no hit the rule
+ * still falls through 1 → 3 → 4 exactly as before, so existing callers that
+ * don't yet join DM/CheckIn/RSVP data are unaffected. The R24 follow-up
+ * sub-question (event-context detection) lands here as: priority 1 fires when
+ * the caller passes `subCrewMemberIds` (typically resolved from `?subCrewId=`
+ * on the route); absent that, the rule falls back through 2 → 3 → 4.
  */
 
 export interface AnchorPick {
@@ -28,6 +31,10 @@ export interface PickAnchorInput {
   /** Anchors that are members of the active SubCrew context (R24 priority 1).
    *  Pass an empty Set when there is no event context. */
   subCrewMemberAnchorIds: Set<string>;
+  /** anchorId → most-recent interaction timestamp with the viewer, already
+   *  windowed to the last 90 days (R24 priority 2). Optional: when omitted or
+   *  empty the rule falls through to priority 3. */
+  lastInteractedByAnchor?: Map<string, Date>;
   /** anchorId → Crew.createdAt with the viewer (R24 priority 3). */
   crewEdgeCreatedByAnchor: Map<string, Date>;
   /** anchorId → display name. Used both as final-tiebreaker key and for the
@@ -38,9 +45,10 @@ export interface PickAnchorInput {
 /**
  * Choose the single mutual-Crew "anchor" whose name labels a FoF contribution
  * ("via Alex"), resolving R24's priority hierarchy: (1) an anchor who is also a
- * member of the active SubCrew context, then (3) the most-recently-formed Crew
- * edge with the viewer, then (4) alphabetical by name. Priority 2
- * (most-recently-interacted) is deferred in v1, so the rule falls 1 -> 3 -> 4.
+ * member of the active SubCrew context, then (2) the most-recently-interacted
+ * mutual Crew member (when `lastInteractedByAnchor` is supplied), then (3) the
+ * most-recently-formed Crew edge with the viewer, then (4) alphabetical by name.
+ * When the priority-2 map is omitted the rule falls 1 -> 3 -> 4 as before.
  *
  * @param input Anchor-selection inputs:
  *   - `anchorIds` — candidate anchor user ids (the FoF user's mutual-Crew with
@@ -72,6 +80,25 @@ export function pickAnchor(input: PickAnchorInput): AnchorPick | null {
       return {
         anchorUserId: aid,
         anchorName: input.anchorNameById.get(aid) ?? null,
+      };
+    }
+  }
+
+  // Priority 2 — most-recently-interacted mutual Crew member (last 90 days).
+  // Opt-in: only runs when the caller supplies `lastInteractedByAnchor`.
+  if (input.lastInteractedByAnchor && input.lastInteractedByAnchor.size > 0) {
+    let interactedBest: { id: string; ts: Date } | null = null;
+    for (const aid of input.anchorIds) {
+      const ts = input.lastInteractedByAnchor.get(aid);
+      if (!ts) continue;
+      if (!interactedBest || ts.getTime() > interactedBest.ts.getTime()) {
+        interactedBest = { id: aid, ts };
+      }
+    }
+    if (interactedBest) {
+      return {
+        anchorUserId: interactedBest.id,
+        anchorName: input.anchorNameById.get(interactedBest.id) ?? null,
       };
     }
   }

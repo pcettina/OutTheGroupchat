@@ -182,7 +182,7 @@ These are launch-blocking but **cannot be done by the nightly agent** (Vercel/DN
 - **[T1] Tests (Wave 1)** — *create* `src/__tests__/api/avatar.test.ts` + auth session/lockout tests.
 **Carry-over:** —
 
-### Day 13 — `nightly/2026-07-12` — **Heatmap polish + GDPR deletion** — Status: ⬜ PENDING
+### Day 13 — `nightly/2026-07-12` — **Heatmap polish + GDPR deletion** — Status: ✅ COMPLETE (NIGHTLY_PR_URL, 2026-07-24)
 **Epic:** Finish deferred heatmap sub-questions and ship account deletion.
 **Goal:** R22 zoom threshold finalized + R24 anchor priority 2 + z<10 perf; users can permanently delete their account and all location history.
 **Depends on:** heatmap built; profile built.

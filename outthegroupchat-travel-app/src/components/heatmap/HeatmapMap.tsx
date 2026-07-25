@@ -18,6 +18,7 @@ import { useEffect, useRef } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { HeatmapCell, HeatmapVenueMarker } from '@/types/heatmap';
 import { ContributorCountChip } from '@/components/subcrews/HotNowBadge';
+import { VENUE_MARKER_MIN_ZOOM, applyLowZoomBudget } from '@/lib/heatmap/render-budget';
 
 interface HeatmapMapProps {
   cells: HeatmapCell[];
@@ -27,7 +28,6 @@ interface HeatmapMapProps {
   initialZoom?: number;
 }
 
-const VENUE_MARKER_MIN_ZOOM = 15;
 const TILE_STYLE = 'https://tiles.openfreemap.org/styles/positron';
 
 export function HeatmapMap({
@@ -41,6 +41,12 @@ export function HeatmapMap({
   // we only ever touch the instance inside browser-only effects.
   const mapRef = useRef<unknown>(null);
   const readyRef = useRef(false);
+  // Latest data, so the zoom handler can re-render with current cells/markers
+  // (the mount effect's closure would otherwise capture the initial arrays).
+  const dataRef = useRef<{ cells: HeatmapCell[]; venueMarkers: HeatmapVenueMarker[] }>({
+    cells,
+    venueMarkers,
+  });
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -118,9 +124,12 @@ export function HeatmapMap({
       });
 
       onZoomEnd = () => {
-        // R22 — venue markers only paint above the threshold zoom. The layer's
-        // `minzoom` already handles paint visibility; this hook reserved for
-        // future v1.5 dynamic threshold tuning.
+        // R22 — venue markers only paint above the threshold zoom, enforced
+        // declaratively by the layer's `minzoom` (VENUE_MARKER_MIN_ZOOM).
+        // Re-render the density layer on zoom so the low-zoom render budget
+        // (applyLowZoomBudget) re-applies as the viewer crosses the z<10
+        // boundary — expanding back to full detail when zooming in.
+        renderData(map, dataRef.current.cells, dataRef.current.venueMarkers);
       };
       map.on('zoomend', onZoomEnd);
     })();
@@ -143,6 +152,7 @@ export function HeatmapMap({
   }, []);
 
   useEffect(() => {
+    dataRef.current = { cells, venueMarkers };
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
     renderData(map, cells, venueMarkers);
@@ -178,6 +188,7 @@ interface MapInstance {
   getSource: (id: string) => {
     setData: (data: unknown) => void;
   } | undefined;
+  getZoom: () => number;
 }
 
 function renderData(
@@ -189,10 +200,15 @@ function renderData(
   const cellsSource = map.getSource('cells');
   const venuesSource = map.getSource('venues');
 
+  // z<10 render budget: at low zoom, cap the density layer to the highest-count
+  // cells so thousands of overlapping circles don't blow the frame budget.
+  const zoom = typeof map.getZoom === 'function' ? map.getZoom() : Number.POSITIVE_INFINITY;
+  const budgetedCells = applyLowZoomBudget(cells, zoom);
+
   if (cellsSource) {
     cellsSource.setData({
       type: 'FeatureCollection',
-      features: cells.map((c) => ({
+      features: budgetedCells.map((c) => ({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [c.lng, c.lat] },
         properties: { count: c.count, anchorSummary: c.anchorSummary ?? null },
