@@ -703,31 +703,11 @@ enum ExternalSource {
   MANUAL
 }
 
-// Cache for destination data
-/// @deprecated Archived 2026-04-16 during social pivot (REFACTOR_PLAN.md Phase 1). Retained for potential future reactivation. See src/_archive/README.md.
-model DestinationCache {
-  id      String @id @default(cuid())
-  city    String
-  country String
-
-  // Cached statistics
-  activityCount Int      @default(0)
-  averageRating Float?
-  topCategories String[] // Most popular categories
-
-  // Rich content
-  description     String? @db.Text
-  highlights      Json? // Key attractions
-  bestTimeToVisit String?
-  averageBudget   Json? // { low, mid, high }
-
-  // Metadata
-  lastUpdated DateTime @default(now())
-  dataQuality Int      @default(0) // 0-100 score
-
-  @@unique([city, country])
-  @@index([country])
-}
+// DestinationCache model retired 2026-07-25 (BUILD_PLAN Day 14 M2 — safe dead-schema
+// hygiene). Fully-isolated orphan leaf: 0 `prisma.destinationCache` callsites in src/
+// (excl. _archive) and no relation edges in either direction, so removal passes both
+// gates with no FK/cascade entanglement. Entangled trip-era models (Poll, Vote, etc.)
+// remain — they still have back-relations on live User/Trip and are deferred per §3.
 
 // ============================================
 // SOCIAL DOMAIN ENUMS (Phase 2 — 2026-04-17)

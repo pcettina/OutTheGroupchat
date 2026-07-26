@@ -192,7 +192,7 @@ These are launch-blocking but **cannot be done by the nightly agent** (Vercel/DN
 - **[T1] Tests (Wave 1)** — *create* `src/__tests__/api/account-deletion.test.ts` (cascade coverage) + anchor-priority test.
 **Carry-over:** —
 
-### Day 14 — `nightly/2026-07-13` — **PWA + share previews + safe schema hygiene** — Status: ⬜ PENDING
+### Day 14 — `nightly/2026-07-13` — **PWA + share previews + safe schema hygiene** — Status: ✅ COMPLETE (PR_URL_PLACEHOLDER, 2026-07-25)
 **Epic:** Installability, shareable dynamic pages, and a *conservative* schema audit.
 **Goal:** Installable PWA with offline shell; dynamic pages have OG previews; only provably-isolated dead schema retired (build stays green); checklist reconciled.
 **Depends on:** end of plan.
@@ -202,7 +202,9 @@ These are launch-blocking but **cannot be done by the nightly agent** (Vercel/DN
 - **[S1] Share previews + stale-comment sweep + checklist** — *modify* dynamic pages (`meetups/[id]`, `profile/[userId]`, `subcrews/[id]`) to emit OG/Twitter metadata; remove the stale `/api/ai` comment references in `src/types/index.ts` (so audits don't false-positive on AI revival); reconcile `docs/LAUNCH_CHECKLIST.md`. *Acceptance:* OG tags render; checklist reflects the 2-week deliveries.
 - **[M2] Gated dead-schema retirement (DO NOT trust a pre-baked list)** — *modify* `prisma/schema.prisma` to remove a model **only if it passes BOTH gates**: (a) `grep -rn "prisma\.<model>" src/` excluding `_archive` returns nothing, AND (b) the model name does NOT appear as a relation-field TYPE on any kept/live model (`User`, `Venue`, `Meetup`, `CheckIn`, `Crew`, `Trip`, `Activity`, etc.). **Known-unsafe — keep:** `City` (live FK on Venue/Meetup/CheckIn), `Post` (live `User.posts` back-relation). **Entangled — DEFER to §3, do not touch here:** `Poll`, `PollResponse`, `Vote`, `SurveyResponse`, `ActivityRating`, `ItineraryDay`, `ItineraryItem` (all have back-relations on live `User`/`Trip`/`Activity`/`Survey`). Only fully-isolated leaves (e.g. `DestinationCache`, re-verified) may go, in one idempotent additive-down migration. *Acceptance:* every removal passed both gates; `prisma validate` + full `npm run build` green; if nothing passes, M2 is a documented no-op and that's fine.
 - **[T1] Tests (Wave 1)** — metadata + (post-cleanup) regression sweep.
-**Carry-over:** —
+**Carry-over:** — (all tasks landed green; M2 retired DestinationCache only)
+
+> **🎉 All 14 Days are now ✅ COMPLETE** (2026-07-25). The plan is exhausted — per §0, the nightly reverts to `POST_PIVOT_STEADY_STATE` generic task generation and recommendations should flag that this plan needs a refresh (see §3 backlog for the next candidates).
 
 ---
 

@@ -3,9 +3,14 @@ import '@/styles/globals.css';
 import { Providers } from '@/lib/providers';
 import { SkipLinks } from '@/components/accessibility';
 import { Analytics } from '@vercel/analytics/react';
-import type { Metadata } from 'next';
+import { PwaManager } from '@/components/pwa/PwaManager';
+import type { Metadata, Viewport } from 'next';
+
+const siteUrl = process.env.NEXTAUTH_URL ?? 'https://outthegroupchat.com';
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
+  applicationName: 'OutTheGroupchat',
   title: 'OutTheGroupchat — Real plans with real people. Tonight.',
   description:
     'The social media app that wants to get you off your phone. NYC-first meetup network — check in, RSVP, invite your Crew, meet up IRL.',
@@ -19,7 +24,31 @@ export const metadata: Metadata = {
     'off your phone',
     'real plans',
   ],
+  manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'OutTheGroupchat',
+  },
+  openGraph: {
+    type: 'website',
+    siteName: 'OutTheGroupchat',
+    title: 'OutTheGroupchat — Real plans with real people. Tonight.',
+    description:
+      'The social media app that wants to get you off your phone. NYC-first meetup network — check in, RSVP, invite your Crew, meet up IRL.',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'OutTheGroupchat — Real plans with real people. Tonight.',
+    description:
+      'The social media app that wants to get you off your phone. NYC-first meetup network.',
+  },
+};
+
+export const viewport: Viewport = {
   themeColor: '#15110E',
+  width: 'device-width',
+  initialScale: 1,
 };
 
 // Display — Cabinet Grotesk (Fontshare ITF FFL). Hero, headings, numbers.
@@ -84,6 +113,7 @@ export default function RootLayout({
               {children}
             </main>
           </div>
+          <PwaManager />
         </Providers>
         <Analytics />
       </body>

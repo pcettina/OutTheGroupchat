@@ -193,10 +193,11 @@ export interface PaginatedResponse<T> {
 }
 
 // ============================================
-// AI/ML TYPES
+// AI/ML TYPES (deprecated — trip-era)
 // ============================================
-
-// Still actively used by: src/app/api/ai/generate-itinerary, src/lib/ai/prompts/itinerary.ts
+// The AI surface (src/app/api/ai/*, src/lib/ai/*) was removed in the meetup
+// pivot (PR #65, 2026-04-23) and is not being reintroduced. These interfaces
+// are retained only as legacy trip-domain shapes; do not wire new code to them.
 
 export interface TripPreferences {
   travelStyle?: 'adventure' | 'relaxation' | 'cultural' | 'family' | 'solo';
@@ -211,7 +212,6 @@ export interface TripPreferences {
   dining?: 'budget' | 'local' | 'upscale' | 'mixed';
 }
 
-// Still used by: src/app/api/ai/generate-itinerary/route.ts
 export interface AIGeneratedItinerary {
   overview: string;
   days: {
@@ -247,7 +247,6 @@ export interface AIGeneratedItinerary {
   localTips: string[];
 }
 
-// Still used by: src/app/api/ai/suggest-activities/route.ts
 export interface AIActivityRecommendation {
   name: string;
   category: 'food' | 'entertainment' | 'outdoors' | 'culture' | 'nightlife' | 'sports';

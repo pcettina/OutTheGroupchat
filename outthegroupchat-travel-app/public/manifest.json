@@ -1,0 +1,26 @@
+{
+  "name": "OutTheGroupchat — Real plans with real people. Tonight.",
+  "short_name": "OutTheGroupchat",
+  "description": "The social media app that wants to get you off your phone. NYC-first meetup network — check in, RSVP, invite your Crew, meet up IRL.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#15110E",
+  "theme_color": "#15110E",
+  "categories": ["social", "lifestyle"],
+  "icons": [
+    {
+      "src": "/logo-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
