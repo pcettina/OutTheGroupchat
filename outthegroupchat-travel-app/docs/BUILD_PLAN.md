@@ -192,7 +192,7 @@ These are launch-blocking but **cannot be done by the nightly agent** (Vercel/DN
 - **[T1] Tests (Wave 1)** — *create* `src/__tests__/api/account-deletion.test.ts` (cascade coverage) + anchor-priority test.
 **Carry-over:** —
 
-### Day 14 — `nightly/2026-07-13` — **PWA + share previews + safe schema hygiene** — Status: ✅ COMPLETE (PR_URL_PLACEHOLDER, 2026-07-25)
+### Day 14 — `nightly/2026-07-13` — **PWA + share previews + safe schema hygiene** — Status: ✅ COMPLETE (https://github.com/pcettina/OutTheGroupchat/pull/154, 2026-07-25)
 **Epic:** Installability, shareable dynamic pages, and a *conservative* schema audit.
 **Goal:** Installable PWA with offline shell; dynamic pages have OG previews; only provably-isolated dead schema retired (build stays green); checklist reconciled.
 **Depends on:** end of plan.
