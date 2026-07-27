@@ -14,6 +14,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { prisma } from '@/lib/prisma';
+import { checkRateLimit } from '@/lib/rate-limit';
 import { POST, GET } from '@/app/api/beta/initialize-password/route';
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
@@ -22,6 +23,24 @@ vi.mock('bcryptjs', () => ({
   default: { hash: vi.fn().mockResolvedValue('hashed-password') },
   hash: vi.fn().mockResolvedValue('hashed-password'),
 }));
+
+vi.mock('@/lib/rate-limit', () => ({
+  authRateLimiter: {},
+  checkRateLimit: vi.fn(),
+  getRateLimitHeaders: vi.fn(() => ({})),
+}));
+
+// Re-arm to "allowed" for the default checkRateLimit behaviour. Set here at
+// module scope AND in each beforeEach: this file uses vi.clearAllMocks() (which
+// keeps implementations), but per-suite re-arming guards against any future
+// switch to vi.resetAllMocks() wiping the factory-level implementation.
+const ALLOW: { success: boolean; limit: number; remaining: number; reset: number } = {
+  success: true,
+  limit: 5,
+  remaining: 5,
+  reset: 0,
+};
+const OVER_QUOTA = { success: false, limit: 5, remaining: 0, reset: Date.now() + 60_000 };
 
 vi.mock('@/lib/prisma', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/prisma')>();
@@ -94,7 +113,34 @@ process.env.N8N_API_KEY = VALID_API_KEY;
 describe('POST /api/beta/initialize-password', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(checkRateLimit).mockResolvedValue(ALLOW);
     vi.mocked(prisma.pendingInvitation.findMany).mockResolvedValue([]);
+  });
+
+  it('returns 429 when the IP rate limit is exceeded (before any lookup)', async () => {
+    // First check (IP-keyed) trips → 429. Uses mockResolvedValueOnce so the
+    // default ALLOW behaviour is restored automatically for later calls.
+    vi.mocked(checkRateLimit).mockResolvedValueOnce(OVER_QUOTA);
+    const req = makePostRequest({ email: TEST_EMAIL, password: 'SecurePass123', token: VALID_TOKEN });
+    const res = await POST(req);
+    expect(res.status).toBe(429);
+    // No user/token lookup may occur on the throttled path (no enumeration leak).
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(prisma.verificationToken.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('returns 429 when the email rate limit is exceeded, even for a non-existent account', async () => {
+    // IP check passes, second (email-keyed) check trips. Account does not exist,
+    // but the 429 is identical → no enumeration signal.
+    vi.mocked(checkRateLimit)
+      .mockResolvedValueOnce(ALLOW)
+      .mockResolvedValueOnce(OVER_QUOTA);
+    const req = makePostRequest({ email: 'nobody@example.com', password: 'SecurePass123', token: VALID_TOKEN });
+    const res = await POST(req);
+    expect(res.status).toBe(429);
+    const body = await res.json();
+    expect(body.error).toBe('Too many requests. Please try again later.');
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
   it('returns 400 when token field is missing', async () => {
@@ -214,6 +260,30 @@ describe('POST /api/beta/initialize-password', () => {
 describe('GET /api/beta/initialize-password (token issuance)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(checkRateLimit).mockResolvedValue(ALLOW);
+  });
+
+  it('returns 429 when the IP rate limit is exceeded (enumeration sweep throttled)', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser as never);
+    vi.mocked(checkRateLimit).mockResolvedValueOnce(OVER_QUOTA);
+    const req = makeGetRequest(TEST_EMAIL, VALID_API_KEY);
+    const res = await GET(req);
+    expect(res.status).toBe(429);
+    // Throttled before the DB lookup → no signal about account existence.
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('returns 429 when the per-email rate limit is exceeded, with the same body for a missing account', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(null);
+    vi.mocked(checkRateLimit)
+      .mockResolvedValueOnce(ALLOW)
+      .mockResolvedValueOnce(OVER_QUOTA);
+    const req = makeGetRequest('nobody@example.com', VALID_API_KEY);
+    const res = await GET(req);
+    expect(res.status).toBe(429);
+    const body = await res.json();
+    expect(body.error).toBe('Too many requests. Please try again later.');
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
   it('returns 401 when API key is missing', async () => {

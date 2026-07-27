@@ -5,11 +5,43 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { logger } from '@/lib/logger';
 import { captureException } from '@/lib/sentry';
+import { authRateLimiter, checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
 
 // Identifier namespace kept distinct from password-reset tokens.
 const TOKEN_IDENTIFIER = (email: string) => `beta-init:${email}`;
 // Token is valid for 72 hours — long enough for a beta user to act on an invite email.
 const TOKEN_TTL_MS = 72 * 60 * 60 * 1000;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Rate-limit helpers
+//
+// This is an unauthenticated (session-less) token flow. Without throttling, GET
+// enables email enumeration + invite spam, and POST enables token brute-force.
+// We throttle with the strict `authRateLimiter` (5/min) BEFORE any user/token
+// lookup so that the 429 response never depends on whether the account exists —
+// preserving the route's non-enumerating behaviour.
+// ─────────────────────────────────────────────────────────────────────────────
+
+type RateLimitResult = { success: boolean; limit: number; remaining: number; reset: number };
+
+/** Best-effort client IP from proxy headers (Vercel sets x-forwarded-for). */
+function getClientIp(req: Request): string {
+  const fwd = req.headers.get('x-forwarded-for');
+  if (fwd) {
+    const first = fwd.split(',')[0];
+    if (first && first.trim()) return first.trim();
+  }
+  const real = req.headers.get('x-real-ip');
+  return real && real.trim() ? real.trim() : 'unknown';
+}
+
+/** Uniform 429 response — identical regardless of account existence. */
+function tooManyRequests(rl: RateLimitResult): NextResponse {
+  return NextResponse.json(
+    { error: 'Too many requests. Please try again later.' },
+    { status: 429, headers: getRateLimitHeaders(rl) }
+  );
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Zod schemas
@@ -70,6 +102,15 @@ export async function GET(req: Request) {
 
     const { email } = parseResult.data;
     const emailLower = email.toLowerCase();
+
+    // Throttle BEFORE the user lookup so over-quota does not leak account
+    // existence. IP key caps enumeration sweeps across many addresses; email
+    // key caps repeated invite-token spam for a single address.
+    const ip = getClientIp(req);
+    const ipRl = await checkRateLimit(authRateLimiter, `beta-init-issue-ip:${ip}`);
+    if (!ipRl.success) return tooManyRequests(ipRl);
+    const emailRl = await checkRateLimit(authRateLimiter, `beta-init-issue:${emailLower}`);
+    if (!emailRl.success) return tooManyRequests(emailRl);
 
     const user = await prisma.user.findUnique({
       where: { email: emailLower },
@@ -149,6 +190,17 @@ export async function POST(req: Request) {
 
     const { email, password, token } = parseResult.data;
     const emailLower = email.toLowerCase();
+
+    // ── 0. Throttle brute-force ────────────────────────────────────────────────
+    // Applied BEFORE any user/token lookup so the 429 path is identical whether
+    // or not the account exists (no enumeration leak). Keyed by IP and by email:
+    // brute-force submits a fresh token per guess, so an email/IP key — not a
+    // per-token key — is what actually caps the guess rate.
+    const ip = getClientIp(req);
+    const ipRl = await checkRateLimit(authRateLimiter, `beta-init-set-ip:${ip}`);
+    if (!ipRl.success) return tooManyRequests(ipRl);
+    const emailRl = await checkRateLimit(authRateLimiter, `beta-init-set:${emailLower}`);
+    if (!emailRl.success) return tooManyRequests(emailRl);
 
     // ── 1. Find user ──────────────────────────────────────────────────────────
     const user = await prisma.user.findUnique({

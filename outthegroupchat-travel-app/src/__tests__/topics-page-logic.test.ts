@@ -226,17 +226,36 @@ describe('sortTopicsBySignal', () => {
 
 describe('buildTopicIntentHref', () => {
   it('points at the intent create route', () => {
-    expect(buildTopicIntentHref(topic('t1', 'Live Music', 'live-music'))).toBe('/intents/new');
+    const href = buildTopicIntentHref(topic('t1', 'Live Music', 'live-music'));
+    expect(href.startsWith('/intents/new?')).toBe(true);
   });
 
-  it('does not emit an inert topic query param', () => {
-    const href = buildTopicIntentHref(topic('t1'));
-    expect(href).not.toContain('?');
-    expect(href).not.toContain('topicId');
+  it('carries the Topic id as a ?topic= prefill param (not the slug/displayName)', () => {
+    const href = buildTopicIntentHref(topic('t1', 'Live Music', 'live-music'));
+    const query = new URLSearchParams(href.split('?')[1]);
+    expect(query.get('topic')).toBe('t1');
+    // The stable id is what the form's selector / POST body expect — never the label.
+    expect(href).not.toContain('Live Music');
+    expect(href).not.toContain('live-music');
   });
 
-  it('is stable across different topics (no prefill support yet)', () => {
-    expect(buildTopicIntentHref(topic('a'))).toBe(buildTopicIntentHref(topic('b')));
+  it('encodes ids with reserved characters', () => {
+    const href = buildTopicIntentHref(topic('a b&c=d'));
+    const query = new URLSearchParams(href.split('?')[1]);
+    expect(query.get('topic')).toBe('a b&c=d');
+    // The raw reserved chars must not leak into the query string unescaped.
+    expect(href).not.toContain('&c=d');
+  });
+
+  it('varies the topic param across different topics', () => {
+    const a = new URLSearchParams(buildTopicIntentHref(topic('a')).split('?')[1]);
+    const b = new URLSearchParams(buildTopicIntentHref(topic('b')).split('?')[1]);
+    expect(a.get('topic')).toBe('a');
+    expect(b.get('topic')).toBe('b');
+  });
+
+  it('is deterministic for the same topic', () => {
+    expect(buildTopicIntentHref(topic('t9'))).toBe(buildTopicIntentHref(topic('t9')));
   });
 });
 

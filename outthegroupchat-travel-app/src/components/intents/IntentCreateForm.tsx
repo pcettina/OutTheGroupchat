@@ -43,6 +43,24 @@ function parseWindowPreset(
 }
 
 /**
+ * Resolve a `?topic=<id>` deep-link param to a known Topic id.
+ *
+ * Returns the id only when it matches a Topic in the loaded list; an absent
+ * param, an as-yet-unloaded list, or an unrecognised id all yield `''` so the
+ * caller falls back to the empty ("Select a Topic…") selection without
+ * throwing or surfacing an error. Deep links are user-editable, so a stale or
+ * bogus `?topic=` must degrade silently.
+ */
+function resolvePrefillTopicId(
+  value: string | null,
+  topics: IntentTopicSummary[] | null,
+): string {
+  if (!value || topics === null) return '';
+  const match = topics.find((t) => t.id === value);
+  return match ? match.id : '';
+}
+
+/**
  * V1 Phase 1 — Journey A capture form.
  *
  * Two-step flow:
@@ -61,6 +79,9 @@ function IntentCreateFormInner({
   const router = useRouter();
   const searchParams = useSearchParams();
 
+  // Deep-link Topic id (e.g. from a /topics tile: /intents/new?topic=<id>).
+  const topicParam = searchParams.get('topic');
+
   const [rawText, setRawText] = useState('');
   const [windowPreset, setWindowPreset] = useState<WindowPreset>(() =>
     parseWindowPreset(searchParams.get('window'), defaultWindowPreset),
@@ -70,7 +91,12 @@ function IntentCreateFormInner({
 
   const [topics, setTopics] = useState<IntentTopicSummary[] | null>(null);
   const [pickerTopicId, setPickerTopicId] = useState('');
-  const [needsPicker, setNeedsPicker] = useState(false);
+  // Expose the Topic picker immediately when arriving via a `?topic=` deep link
+  // so the selection carried from /topics can be shown (and confirmed/changed),
+  // as well as after a server `needsTopicPicker` hint.
+  const [needsPicker, setNeedsPicker] = useState<boolean>(() =>
+    Boolean(topicParam),
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,6 +120,16 @@ function IntentCreateFormInner({
       cancelled = true;
     };
   }, [needsPicker, topics]);
+
+  // Prefill the Topic picker from a `?topic=` deep link once the Topic list has
+  // loaded. Only fills an empty selection so a user's manual pick is never
+  // overridden; an unknown id resolves to '' and is ignored silently.
+  useEffect(() => {
+    const resolved = resolvePrefillTopicId(topicParam, topics);
+    if (resolved) {
+      setPickerTopicId((prev) => prev || resolved);
+    }
+  }, [topicParam, topics]);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

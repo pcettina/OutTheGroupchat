@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { useSession, signOut } from 'next-auth/react';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Search, Newspaper, Bell, User, Users, Calendar, Mail, LogOut, Menu, X, ChevronDown, MapPin, Shield, Target, Map, Compass, Hash } from 'lucide-react';
+import { Sparkles, Search, Newspaper, Bell, User, Users, Calendar, Mail, LogOut, Menu, X, ChevronDown, MapPin, Shield, Target, Map, Compass, Hash, Settings, UserCog, UserPlus } from 'lucide-react';
 
 export function Navigation() {
   const { data: session, status } = useSession();
@@ -155,6 +155,14 @@ export function Navigation() {
                               Crew
                             </Link>
                             <Link
+                              href="/crew/requests"
+                              className="flex items-center gap-2 px-3 py-2 text-sm text-otg-text-bright hover:bg-otg-bg-dark/60 hover:text-otg-sodium rounded-lg transition-colors"
+                              onClick={() => setIsProfileOpen(false)}
+                            >
+                              <UserPlus className="w-4 h-4" />
+                              Crew Requests
+                            </Link>
+                            <Link
                               href="/meetups"
                               className="flex items-center gap-2 px-3 py-2 text-sm text-otg-text-bright hover:bg-otg-bg-dark/60 hover:text-otg-sodium rounded-lg transition-colors"
                               onClick={() => setIsProfileOpen(false)}
@@ -179,12 +187,36 @@ export function Navigation() {
                               Invitations
                             </Link>
                             <Link
+                              href="/settings/profile"
+                              className="flex items-center gap-2 px-3 py-2 text-sm text-otg-text-bright hover:bg-otg-bg-dark/60 hover:text-otg-sodium rounded-lg transition-colors"
+                              onClick={() => setIsProfileOpen(false)}
+                            >
+                              <UserCog className="w-4 h-4" />
+                              Profile Settings
+                            </Link>
+                            <Link
+                              href="/settings/notifications"
+                              className="flex items-center gap-2 px-3 py-2 text-sm text-otg-text-bright hover:bg-otg-bg-dark/60 hover:text-otg-sodium rounded-lg transition-colors"
+                              onClick={() => setIsProfileOpen(false)}
+                            >
+                              <Bell className="w-4 h-4" />
+                              Notifications
+                            </Link>
+                            <Link
                               href="/settings/privacy"
                               className="flex items-center gap-2 px-3 py-2 text-sm text-otg-text-bright hover:bg-otg-bg-dark/60 hover:text-otg-sodium rounded-lg transition-colors"
                               onClick={() => setIsProfileOpen(false)}
                             >
                               <Shield className="w-4 h-4" />
                               Privacy Settings
+                            </Link>
+                            <Link
+                              href="/settings/account"
+                              className="flex items-center gap-2 px-3 py-2 text-sm text-otg-text-bright hover:bg-otg-bg-dark/60 hover:text-otg-sodium rounded-lg transition-colors"
+                              onClick={() => setIsProfileOpen(false)}
+                            >
+                              <Settings className="w-4 h-4" />
+                              Account
                             </Link>
                           </div>
                           <div className="pt-1 border-t border-otg-border">
@@ -253,12 +285,44 @@ export function Navigation() {
                   <>
                     <div className="border-t border-otg-border my-2" />
                     <Link
+                      href="/crew/requests"
+                      className="flex items-center gap-2 px-3 py-2 rounded-lg text-otg-text-bright hover:bg-otg-maraschino hover:text-otg-sodium transition-colors"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      Crew requests
+                    </Link>
+                    <Link
+                      href="/settings/profile"
+                      className="flex items-center gap-2 px-3 py-2 rounded-lg text-otg-text-bright hover:bg-otg-maraschino hover:text-otg-sodium transition-colors"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                    >
+                      <UserCog className="w-4 h-4" />
+                      Profile settings
+                    </Link>
+                    <Link
+                      href="/settings/notifications"
+                      className="flex items-center gap-2 px-3 py-2 rounded-lg text-otg-text-bright hover:bg-otg-maraschino hover:text-otg-sodium transition-colors"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                    >
+                      <Bell className="w-4 h-4" />
+                      Notifications
+                    </Link>
+                    <Link
                       href="/settings/privacy"
                       className="flex items-center gap-2 px-3 py-2 rounded-lg text-otg-text-bright hover:bg-otg-maraschino hover:text-otg-sodium transition-colors"
                       onClick={() => setIsMobileMenuOpen(false)}
                     >
                       <Shield className="w-4 h-4" />
                       Privacy settings
+                    </Link>
+                    <Link
+                      href="/settings/account"
+                      className="flex items-center gap-2 px-3 py-2 rounded-lg text-otg-text-bright hover:bg-otg-maraschino hover:text-otg-sodium transition-colors"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                    >
+                      <Settings className="w-4 h-4" />
+                      Account
                     </Link>
                   </>
                 )}

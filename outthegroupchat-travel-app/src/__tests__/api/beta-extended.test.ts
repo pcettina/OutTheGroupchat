@@ -263,6 +263,10 @@ describe('POST /api/beta/initialize-password — extended edge cases', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubEnv('N8N_API_KEY', VALID_API_KEY);
+    // resetAllMocks wipes the factory-level checkRateLimit implementation; the
+    // POST route now throttles before its user/token lookups, so re-arm it to
+    // "allowed" here (a specific test may override with mockResolvedValueOnce).
+    vi.mocked(checkRateLimit).mockResolvedValue({ success: true, limit: 5, remaining: 5, reset: 0 });
     // pendingInvitation.findMany defaults to empty — override per-test when needed
     vi.mocked(prisma.pendingInvitation.findMany).mockResolvedValue([]);
   });
@@ -494,6 +498,9 @@ describe('GET /api/beta/initialize-password — extended edge cases', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubEnv('N8N_API_KEY', VALID_API_KEY);
+    // resetAllMocks wipes the factory-level checkRateLimit implementation; the
+    // GET route now throttles before its user lookup, so re-arm it to "allowed".
+    vi.mocked(checkRateLimit).mockResolvedValue({ success: true, limit: 5, remaining: 5, reset: 0 });
   });
 
   afterEach(() => {

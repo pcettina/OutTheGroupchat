@@ -31,8 +31,12 @@ import { ANONYMOUS_FLOOR } from '@/lib/heatmap/anonymous-floor';
 
 type PrismaLike = Pick<
   typeof defaultPrisma,
-  'crew' | 'heatmapContribution' | 'crewRelationshipSetting' | 'intent' | 'checkIn' | 'venue' | 'user' | 'subCrewMember' | 'userBlock'
+  'crew' | 'heatmapContribution' | 'crewRelationshipSetting' | 'intent' | 'checkIn' | 'venue' | 'user' | 'subCrewMember' | 'userBlock' | 'meetupAttendee'
 >;
+
+/** R24 priority-2 window: how far back a viewer↔anchor interaction still counts
+ *  as "recent" (matches the anchor-select docstring's 90-day window). */
+const INTERACTION_WINDOW_DAYS = 90;
 
 export interface AggregateInput {
   viewerId: string;
@@ -112,6 +116,62 @@ async function getBlockedUserIds(
   return Array.from(
     new Set((blocks ?? []).flatMap((b) => [b.blockerId, b.blockedId])),
   ).filter((id) => id !== viewerId);
+}
+
+/**
+ * R24 priority-2 support: build `anchorId → most-recent viewer↔anchor
+ * interaction timestamp`, windowed to the last {@link INTERACTION_WINDOW_DAYS}
+ * days, for `pickAnchor` to prefer a recently-interacted mutual-Crew anchor.
+ *
+ * "Interaction" is defined as a Meetup that BOTH the viewer and the anchor
+ * attended (co-attendance via {@link MeetupAttendee}); the interaction time is
+ * that Meetup's `scheduledAt`. Only the most recent per anchor is kept.
+ *
+ * Purely additive + fail-soft: every query result is coalesced to `[]`, so an
+ * empty attendance history (or a missing/undefined mock in tests) yields an
+ * empty map — `pickAnchor` then skips priority 2 and behaves exactly as before
+ * this tier was wired. Keys are limited to the `anchorIds` the caller already
+ * scoped to the viewer's mutual Crew, so this can never widen disclosure.
+ */
+async function getLastInteractionByAnchor(
+  client: PrismaLike,
+  viewerId: string,
+  anchorIds: string[],
+  now: Date,
+): Promise<Map<string, Date>> {
+  const byAnchor = new Map<string, Date>();
+  if (anchorIds.length === 0) return byAnchor;
+
+  const viewerAttendance =
+    (await client.meetupAttendee.findMany({
+      where: { userId: viewerId },
+      select: { meetupId: true },
+    })) ?? [];
+  const viewerMeetupIds = Array.from(
+    new Set(viewerAttendance.map((a) => a.meetupId)),
+  );
+  if (viewerMeetupIds.length === 0) return byAnchor;
+
+  const windowStart = new Date(
+    now.getTime() - INTERACTION_WINDOW_DAYS * 24 * 60 * 60 * 1000,
+  );
+  const coAttendance =
+    (await client.meetupAttendee.findMany({
+      where: {
+        userId: { in: anchorIds },
+        meetupId: { in: viewerMeetupIds },
+        meetup: { scheduledAt: { gte: windowStart } },
+      },
+      select: { userId: true, meetup: { select: { scheduledAt: true } } },
+    })) ?? [];
+
+  for (const row of coAttendance) {
+    const ts = row.meetup?.scheduledAt;
+    if (!ts) continue;
+    const prev = byAnchor.get(row.userId);
+    if (!prev || ts.getTime() > prev.getTime()) byAnchor.set(row.userId, ts);
+  }
+  return byAnchor;
 }
 
 function bucketContributions(
@@ -263,7 +323,9 @@ async function aggregateFoF(input: BranchInput): Promise<AggregateOutput> {
 
   // Pre-fetch the data pickAnchor needs for each FoF user, plus the viewer's
   // block set (blocked pairs must never surface on the heatmap — R-safety).
-  const [anchorUsers, crewEdges, subCrewMembers, blockedIds] = await Promise.all([
+  // `lastInteractedByAnchor` activates R24 priority 2 (most-recently-interacted
+  // mutual Crew member); it is additive + fail-soft (empty map → tier no-ops).
+  const [anchorUsers, crewEdges, subCrewMembers, blockedIds, lastInteractedByAnchor] = await Promise.all([
     input.client.user.findMany({
       where: { id: { in: allAnchorIds } },
       select: { id: true, name: true },
@@ -285,6 +347,7 @@ async function aggregateFoF(input: BranchInput): Promise<AggregateOutput> {
         })
       : Promise.resolve([] as Array<{ userId: string }>),
     getBlockedUserIds(input.client, input.viewerId),
+    getLastInteractionByAnchor(input.client, input.viewerId, allAnchorIds, input.now),
   ]);
 
   const nameById = new Map<string, string | null>(
@@ -303,6 +366,7 @@ async function aggregateFoF(input: BranchInput): Promise<AggregateOutput> {
     const pick = pickAnchor({
       anchorIds: f.anchorIds,
       subCrewMemberAnchorIds: subCrewAnchors,
+      lastInteractedByAnchor,
       crewEdgeCreatedByAnchor: createdAtByAnchor,
       anchorNameById: nameById,
     });

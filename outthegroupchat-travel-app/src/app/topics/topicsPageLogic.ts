@@ -100,16 +100,18 @@ export function sortTopicsBySignal(topics: TopicWithCount[]): TopicWithCount[] {
 /**
  * Deep link for tapping a Topic on the discovery page.
  *
- * NOTE: `/intents/new` (via `IntentCreateForm`) currently reads only the
- * `?window=` query param — it has no Topic prefill param, and its Topic picker
- * is only exposed after the server returns `needsTopicPicker`. Rather than
- * emitting an inert `?topicId=` that silently does nothing, this returns the
- * plain create route. Centralising it here means adding real prefill later is a
- * one-line change plus a test update.
+ * Emits `/intents/new?topic=<id>`. `IntentCreateForm` reads the `?topic=` param
+ * (alongside its existing `?window=` prefill), pre-selects that Topic in the
+ * picker when the id resolves to a known Topic, and degrades gracefully to the
+ * manual picker when it does not. The stable Topic `id` is used because that is
+ * exactly the value the form's Topic `<select>` (and `POST /api/intents`)
+ * expects — not the slug or displayName.
+ *
+ * `URLSearchParams` handles encoding, so ids with reserved characters stay safe.
  */
-export function buildTopicIntentHref(_topic: TopicSummary): string {
-  void _topic;
-  return '/intents/new';
+export function buildTopicIntentHref(topic: TopicSummary): string {
+  const params = new URLSearchParams({ topic: topic.id });
+  return `/intents/new?${params.toString()}`;
 }
 
 /**
