@@ -1,6 +1,6 @@
 # 📡 API & Integration Status
 
-> **Last Updated: 2026-07-26** (nightly/2026-07-26 — POST_PIVOT_STEADY_STATE, BUILD_PLAN.md fully ✅: **no new API routes → still 71 live** (excl. `_archive`; 84 raw route.ts). **[SECURITY]** `GET/POST /api/beta/initialize-password` is now IP+email rate-limited via the existing `authRateLimiter`, applied *before* any user/token DB lookup so the 429 path does not leak account existence. No `schema.prisma`/`setup.ts` change. Tests → **123 files / 2425 tests**; tsc 0, lint 0/0, prisma valid. PR https://github.com/pcettina/OutTheGroupchat/pull/155.) · prior: **Last Updated: 2026-07-25** (nightly/2026-07-25 — BUILD_PLAN.md Day 14 "PWA + share previews + safe schema hygiene", the FINAL plan Day — after it all 14 Days are ✅ COMPLETE: **no new API routes → still 71 live** (excl. `_archive`; 84 raw route.ts unchanged). The Day-14 dynamic-page share previews are **server-component `generateMetadata` layouts, not API routes** — `src/app/meetups/[id]/layout.tsx`, `src/app/profile/[userId]/layout.tsx`, `src/app/subcrews/[id]/layout.tsx` now emit OG/Twitter metadata via NEW pure `src/lib/og/build-metadata.ts` (privacy-gated: only PUBLIC meetups expose real title/desc; non-public meetups + all SubCrews get generic identity-free cards). PWA added (`public/manifest.json` + dependency-free `public/sw.js` + `public/offline.html` + `src/components/pwa/PwaManager.tsx`; `src/app/layout.tsx` metadata/viewport). **Schema:** the fully-isolated `DestinationCache` Prisma model was retired from `prisma/schema.prisma` (Day 14 M2 — both gates passed: 0 callsites, no relation edges); `prisma validate` green. Tests → **122 files / 2414 tests** (+22: `lib/og-metadata.test.ts` (17), `pwa-manifest.test.ts` (5)); no `setup.ts` change. tsc 0, lint 0/0, prisma valid. PR https://github.com/pcettina/OutTheGroupchat/pull/154.)
+> **Last Updated: 2026-07-27** (nightly/2026-07-27 — REFACTOR_HEURISTIC / POST_PIVOT_STEADY_STATE: **no new API routes → still 71 live** (excl. `_archive`; 84 raw route.ts). **[M1 SECURITY]** `checkRateLimit` added to **12 previously-unlimited mutation handlers across 10 routes**: `POST /api/beta/signup` (IP-keyed `beta-signup-ip:<ip>` via `authRateLimiter` — this was a **public, unauthenticated write with no limit at all**, a spam/DB-flood vector), plus user-keyed `apiRateLimiter` guards on `POST`+`DELETE /api/feed/comments`, `POST /api/feed/engagement`, `POST /api/feed/share`, `POST /api/invitations`, `POST /api/invitations/[invitationId]`, `PATCH /api/notifications`, `PATCH`+`DELETE /api/notifications/[notificationId]`, `PUT /api/profile`, `PATCH /api/users/me`. Each guard runs after the auth check and before any write. **[L1]** NEW public legal/trust surface — `/privacy`, `/terms`, `/about` server components + `src/components/legal/LegalPageShell.tsx` (pages, **not** API routes; not middleware-gated). **[M2]** `src/app/page.tsx` landing rewritten (fabricated social-proof metrics removed; footer links `/about`, `/privacy`, `/terms`). **[FIX-A]** the `/invitations` nav entry was removed from `Navigation.tsx` — it 404'd because no page was ever built; the underlying `/api/invitations*` routes are legacy trip-domain and remain live but page-unreferenced. Tests → **123 files / 2451 tests** (+26 covering the 429 path and the under-limit success path for every newly protected handler; the 13 affected test files each mock `@/lib/rate-limit` per-file). `setup.ts`: the stale `destinationCache` Prisma mock was removed (model retired 2026-07-25). tsc 0, lint 0/0, prisma valid.) · prior: **Last Updated: 2026-07-26** (nightly/2026-07-26 — POST_PIVOT_STEADY_STATE, BUILD_PLAN.md fully ✅: **no new API routes → still 71 live** (excl. `_archive`; 84 raw route.ts). **[SECURITY]** `GET/POST /api/beta/initialize-password` is now IP+email rate-limited via the existing `authRateLimiter`, applied *before* any user/token DB lookup so the 429 path does not leak account existence. No `schema.prisma`/`setup.ts` change. Tests → **123 files / 2425 tests**; tsc 0, lint 0/0, prisma valid. PR https://github.com/pcettina/OutTheGroupchat/pull/155.) · prior: **Last Updated: 2026-07-25** (nightly/2026-07-25 — BUILD_PLAN.md Day 14 "PWA + share previews + safe schema hygiene", the FINAL plan Day — after it all 14 Days are ✅ COMPLETE: **no new API routes → still 71 live** (excl. `_archive`; 84 raw route.ts unchanged). The Day-14 dynamic-page share previews are **server-component `generateMetadata` layouts, not API routes** — `src/app/meetups/[id]/layout.tsx`, `src/app/profile/[userId]/layout.tsx`, `src/app/subcrews/[id]/layout.tsx` now emit OG/Twitter metadata via NEW pure `src/lib/og/build-metadata.ts` (privacy-gated: only PUBLIC meetups expose real title/desc; non-public meetups + all SubCrews get generic identity-free cards). PWA added (`public/manifest.json` + dependency-free `public/sw.js` + `public/offline.html` + `src/components/pwa/PwaManager.tsx`; `src/app/layout.tsx` metadata/viewport). **Schema:** the fully-isolated `DestinationCache` Prisma model was retired from `prisma/schema.prisma` (Day 14 M2 — both gates passed: 0 callsites, no relation edges); `prisma validate` green. Tests → **122 files / 2414 tests** (+22: `lib/og-metadata.test.ts` (17), `pwa-manifest.test.ts` (5)); no `setup.ts` change. tsc 0, lint 0/0, prisma valid. PR https://github.com/pcettina/OutTheGroupchat/pull/154.)
 >
 > **Previous — 2026-07-24** (nightly/2026-07-24 — BUILD_PLAN.md Day 13 "Heatmap polish + GDPR deletion": **+1 live route → 71 live** (excl. `_archive`; 84 raw route.ts). NEW `DELETE /api/users/me/delete` (`src/app/api/users/me/delete/route.ts`) — permanently erases the caller's account and ALL associated data (GDPR right-to-erasure): auth-gated (`getServerSession()` 401) + rate-limited (`user-delete:<id>`) + Sentry, requires a typed `{ "confirm": "DELETE" }` body (Zod `z.literal`). Most rows are removed by DB `onDelete: Cascade` on `prisma.user.delete`; the three no-cascade FKs — `MeetupInvite.invitedBy`, `Trip.ownerId`, `Crew.requestedById` — are pre-cleared with `deleteMany` in the SAME `$transaction` so the final delete can't hit an FK violation; `P2025` (already gone) is treated as idempotent 200. UI: NEW `src/components/settings/DeleteAccountButton.tsx` (type-DELETE danger zone + location-history disclosure + `signOut` on success) mounted at NEW `src/app/settings/account/page.tsx`. Heatmap (no route change): NEW pure `src/lib/heatmap/render-budget.ts` locks the R22 zoom threshold (`VENUE_MARKER_MIN_ZOOM=15`) + adds a z<10 density-cell budget, wired into `HeatmapMap.tsx`; `src/lib/heatmap/anchor-select.ts` gained the opt-in R24 priority-2 anchor tier (`lastInteractedByAnchor?`, backward-compatible). `setup.ts` gained `deleteMany` on the `trip`/`crew`/`meetupInvite` mocks; no `schema.prisma` change. Tests → **120 files / 2392 tests** (+20: render-budget 9, account-deletion 7 (cascade coverage), anchor-select +4 priority-2). tsc 0, lint 0/0, prisma valid. PR https://github.com/pcettina/OutTheGroupchat/pull/153.)
 >
@@ -51,8 +51,11 @@
 >
 > **V1 Surface Sentry Expansion (2026-05-12, nightly/2026-05-13):** Sentry `captureException` added to /api/intents/* (4 files / 5 catch blocks), /api/subcrews/* (6 files / 7 catch blocks). /api/topics, /api/heatmap, /api/recommendations, /api/venues/search confirmed already instrumented. ~10 V1 routes newly instrumented.
 >
-> **Last Audit:** 2026-07-23
-> **Live API routes (current):** **70 live** (excluding `_archive`; 83 raw route.ts) + 13 archived. Active surface: 35 base routes + 6 Crew + 9 Phase 4 meetup/venue/cron + 3 Phase 5 check-in + privacy + 14 V1 routes (intents/subcrews/topics/heatmap/recommendations/cron-expire-intents) + `users/relationship-settings` (Day 4) + `users/[userId]/block` (Day 5) + `reports` (Day 6) + `users/onboarding` (Day 7) + `heatmap/contributor-count` (Day 8) + `crew/suggestions` + `checkins/ping` (Day 10) + `meetups/[id]/ics` (Day 11) + `profile/avatar` (Day 12). Feed POST now returns 410. (Historical: 72 total / 59 active at the Phase 1 archive baseline.)
+> **Last Audit:** 2026-07-27
+> **Live API routes (current):** **71 live** (excluding `_archive`; 84 raw route.ts) — verified by `find src/app/api -name route.ts` on 2026-07-27; the "70 live / 83 raw" figure below is the 2026-07-23 snapshot retained for history.
+> **Rate-limit coverage (2026-07-27):** 12 mutation handlers across 10 routes gained `checkRateLimit` tonight (see the Last-Updated block above). ⚠️ **`checkRateLimit` fails OPEN when `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` are unset** — every rate limit in this file, including tonight's, is a silent no-op in any environment missing those vars. See `docs/LAUNCH_CHECKLIST.md` beta gates.
+>
+> **Previous audit — 2026-07-23:** **70 live** (excluding `_archive`; 83 raw route.ts) + 13 archived. Active surface: 35 base routes + 6 Crew + 9 Phase 4 meetup/venue/cron + 3 Phase 5 check-in + privacy + 14 V1 routes (intents/subcrews/topics/heatmap/recommendations/cron-expire-intents) + `users/relationship-settings` (Day 4) + `users/[userId]/block` (Day 5) + `reports` (Day 6) + `users/onboarding` (Day 7) + `heatmap/contributor-count` (Day 8) + `crew/suggestions` + `checkins/ping` (Day 10) + `meetups/[id]/ics` (Day 11) + `profile/avatar` (Day 12). Feed POST now returns 410. (Historical: 72 total / 59 active at the Phase 1 archive baseline.)
 > **Archived API routes (Phase 1):** 13
 > **Target:** 100% for Beta Launch (re-baselined in Phase 8)
 > **Sentry Coverage:** ~63/64 non-archive routes instrumented with `captureException` as of 2026-06-08 (only the NextAuth catch-all re-export uncovered — not meaningful). V1 surface fully instrumented 2026-05-12; discover/*, images/search, invitations, newsletter/subscribe, and the inspiration handler added 2026-06-08. Pre-archive trip-era coverage: 19/48 routes (historical, on pre-archive branch).
@@ -98,9 +101,10 @@
 
 | Endpoint | Method | Status | Frontend Connected | Notes |
 |----------|--------|--------|-------------------|-------|
-| `/api/invitations` | GET | ✅ | ⏳ | List all invitations for current user; auto-marks expired PENDING invitations (will be retargeted to Crew invites in Phase 3); **Sentry captureException added 2026-06-08** |
-| `/api/invitations/[invitationId]` | GET | ✅ | ⏳ | Get invitation details; retained — Phase 3 will rescope for Crew requests; **Sentry captureException added 2026-06-08** |
-| `/api/invitations/[invitationId]` | POST | ✅ | ⏳ | Accept/decline invitation; retained — Phase 3 will rescope; **Sentry captureException added 2026-06-08** |
+| `/api/invitations` | GET | ✅ | ⏳ | List all invitations for current user; auto-marks expired PENDING invitations (will be retargeted to Crew invites in Phase 3); **Sentry captureException added 2026-06-08**. **2026-07-27:** confirmed **no page consumes this route** — the `/invitations` nav entry was removed from `Navigation.tsx` because it 404'd (no page was ever built). Legacy trip-domain surface |
+| `/api/invitations` | POST | ✅ | ⏳ | Create invitation; **rate-limited 2026-07-27** (`apiRateLimiter`, key `invitations-create:<userId>`, applied after the auth check and before any write). No page consumes it — legacy trip-domain surface |
+| `/api/invitations/[invitationId]` | GET | ✅ | ⏳ | Get invitation details; retained — Phase 3 will rescope for Crew requests; **Sentry captureException added 2026-06-08**. No page consumes it (see above) |
+| `/api/invitations/[invitationId]` | POST | ✅ | ⏳ | Accept/decline invitation; retained — Phase 3 will rescope; **Sentry captureException added 2026-06-08**; **rate-limited 2026-07-27** (`apiRateLimiter`, key `invitation-respond:<userId>`) |
 
 ---
 
@@ -111,9 +115,10 @@
 | `/api/feed` | GET | ✅ | ✅ | Main feed; **rescoped 2026-04-21 (nightly/2026-04-21) — Phase 6 complete** — item types now: `meetup_created`, `check_in_posted`, `crew_formed`, `meetup_attended`, `post_created`. Trip/activity queries removed. Zod validation added 2026-03-21; **Sentry added 2026-04-16** |
 | `/api/feed` | POST | ⛔ | — | Returns **410 Gone** as of 2026-04-21 — feed items are now generated from meetup/checkin events, not direct POST |
 | `/api/feed/comments` | GET | ✅ | ✅ | **Sentry added 2026-04-16**; **auth-guarded 2026-07-21 (BUILD_PLAN Day 10, PR #150)** — added a `getServerSession()` 401 guard (GET was previously unauthenticated, allowing comment enumeration) |
-| `/api/feed/comments` | POST | ✅ | ✅ | **Sentry added 2026-04-16**; **@mentions 2026-07-22 (BUILD_PLAN Day 11, PR #151)** — parses `@handle` via new `src/lib/mentions.ts` (pure helpers) and fires a mention notification per mentioned user; `CommentThread.tsx` renders mentions as links |
-| `/api/feed/engagement` | POST | ✅ | ✅ | **Sentry added 2026-04-16** |
-| `/api/feed/share` | POST | ✅ | ⏳ | Implemented with Zod validation + notification ✅ 2026-03-16; **Sentry added 2026-04-16** |
+| `/api/feed/comments` | POST | ✅ | ✅ | **Sentry added 2026-04-16**; **@mentions 2026-07-22 (BUILD_PLAN Day 11, PR #151)** — parses `@handle` via new `src/lib/mentions.ts` (pure helpers) and fires a mention notification per mentioned user; `CommentThread.tsx` renders mentions as links; **rate-limited 2026-07-27** (`apiRateLimiter`, key `feed-comment-create:<userId>`) |
+| `/api/feed/comments` | DELETE | ✅ | ✅ | Delete own comment; **rate-limited 2026-07-27** (`apiRateLimiter`, key `feed-comment-delete:<userId>`) |
+| `/api/feed/engagement` | POST | ✅ | ✅ | **Sentry added 2026-04-16**; **rate-limited 2026-07-27** (`apiRateLimiter`, key `feed-engagement:<userId>`) |
+| `/api/feed/share` | POST | ✅ | ⏳ | Implemented with Zod validation + notification ✅ 2026-03-16; **Sentry added 2026-04-16**; **rate-limited 2026-07-27** (`apiRateLimiter`, key `feed-share:<userId>`) |
 
 ### Feed Issues to Fix
 ```
@@ -132,8 +137,9 @@ COMPLETED ✅ Dec 17:
 | Endpoint | Method | Status | Frontend Connected | Notes |
 |----------|--------|--------|-------------------|-------|
 | `/api/notifications` | GET | ✅ | ✅ | **Data structure verified** ✅ Dec 17; Zod pagination params improved 2026-03-22; **Sentry added 2026-04-16** |
-| `/api/notifications` | PATCH | ✅ | ✅ | Mark as read; **Sentry added 2026-04-16** |
-| `/api/notifications/[id]` | PATCH | ✅ | ✅ | Mark individual notification read; Zod validation added 2026-03-13; Zod params (cuid), JSON.parse safety, bugfix (read field was hardcoded true) 2026-03-29; **Sentry added 2026-04-16** |
+| `/api/notifications` | PATCH | ✅ | ✅ | Mark as read; **Sentry added 2026-04-16**; **rate-limited 2026-07-27** (`apiRateLimiter`, key `notifications-mark-read:<userId>`) |
+| `/api/notifications/[notificationId]` | PATCH | ✅ | ✅ | Mark individual notification read; Zod validation added 2026-03-13; Zod params (cuid), JSON.parse safety, bugfix (read field was hardcoded true) 2026-03-29; **Sentry added 2026-04-16**; **rate-limited 2026-07-27** (`apiRateLimiter`, key `notification-update:<userId>`) |
+| `/api/notifications/[notificationId]` | DELETE | ✅ | ✅ | Delete a single notification; **rate-limited 2026-07-27** (`apiRateLimiter`, key `notification-delete:<userId>`) |
 | `/api/users/notification-preferences` | GET | ✅ | ✅ | Get current user's NotificationPreference rows; **Implemented 2026-04-29 (V1 Phase 5 partial)** |
 | `/api/users/notification-preferences` | PATCH | ✅ | ✅ | Upsert NotificationPreference rows for the current user; **Implemented 2026-04-29 (V1 Phase 5 partial)** |
 
@@ -187,7 +193,7 @@ Email removed from select projection in /api/search/route.ts
 | Endpoint | Method | Status | Frontend Connected | Notes |
 |----------|--------|--------|-------------------|-------|
 | `/api/profile` | GET | ✅ | ✅ | Get current user; **2026-07-23 (BUILD_PLAN Day 12): bug fix — `image` added to the select so avatars round-trip** |
-| `/api/profile` | PUT | ✅ | ✅ | Update profile; Zod validation added 2026-03-13; **2026-07-23 (Day 12): `image` added to select + PUT Zod tightened (`.url()`, name ≤100, bio ≤500, city ≤100)** |
+| `/api/profile` | PUT | ✅ | ✅ | Update profile; Zod validation added 2026-03-13; **2026-07-23 (Day 12): `image` added to select + PUT Zod tightened (`.url()`, name ≤100, bio ≤500, city ≤100)**; **rate-limited 2026-07-27** (`apiRateLimiter`, key `profile-update:<userId>`) |
 | `/api/profile/avatar` | POST | ✅ | ✅ | **Implemented 2026-07-23 (BUILD_PLAN Day 12, Profile + auth depth).** Uploads an avatar image and sets `User.image`. Auth (`getServerSession()` 401) + Zod + rate-limit + Sentry. Backed by `src/lib/storage.ts` (Vercel Blob wrapper; magic-byte content-type sniffing). **Missing storage env → HTTP 503 `STORAGE_NOT_CONFIGURED`, never a crash.** Requires `BLOB_READ_WRITE_TOKEN` in prod. UI: `src/app/settings/profile/` |
 | `/api/profile/avatar` | DELETE | ✅ | ✅ | **Implemented 2026-07-23 (BUILD_PLAN Day 12).** Clears `User.image`. Auth-gated; idempotent |
 | `/api/users/[userId]` | GET | ✅ | ✅ | Public user profile — returns `crewCount`, `crewLabel`; `isFollowing` and `publicTrips` removed in Phase 3 Part B; wired to `/profile/[userId]` page. **SECURITY FIX 2026-07-23 (BUILD_PLAN Day 12): now enforces `getServerSession()` 401** (previously called it but never enforced it → unauthenticated enumeration) and the free-form client-writable `preferences` JSON blob was removed from the route (self-view preferences remain served by the 401-gated `/api/users/me`) |
@@ -240,7 +246,7 @@ BLOCKED - Need Environment Variables:
 | Sentry lib | N/A | ✅ | N/A | `src/lib/sentry.ts` created 2026-03-25 — centralized Sentry helpers (captureException, addBreadcrumb, setUser); **23+ routes instrumented as of 2026-05-11** (cron + beta/signup + beta/initialize-password + beta/status added on nightly/2026-05-12) |
 | `/api/health` | GET | ✅ | N/A | DB connectivity check, 503 on degraded ✅ 2026-03-10; response hardened 2026-03-25 (NODE_ENV + version removed for data minimization — returns {status, timestamp, database}) |
 | `/api/users/me` | GET | ✅ | 🔶 | Get current authenticated user |
-| `/api/users/me` | PATCH | ✅ | 🔶 | Update current user profile + preferences |
+| `/api/users/me` | PATCH | ✅ | 🔶 | Update current user profile + preferences; **rate-limited 2026-07-27** (`apiRateLimiter`, key `user-me-update:<userId>`) |
 
 ---
 
@@ -302,16 +308,33 @@ BLOCKED - Need Environment Variables:
 
 | Endpoint | Method | Status | Frontend Connected | Notes |
 |----------|--------|--------|-------------------|-------|
-| `/api/beta/signup` | POST | ✅ | ✅ | Beta waitlist signup; **Sentry captureException added 2026-05-11** |
+| `/api/beta/signup` | POST | ✅ | ✅ | Beta waitlist signup; **Sentry captureException added 2026-05-11**; **[SECURITY] IP rate-limited 2026-07-27** (`authRateLimiter`, key `beta-signup-ip:<ip>`) — this is a **public, unauthenticated write** and had **no limit at all** until tonight (spam / DB-flood vector) |
 | `/api/beta/status` | GET | ✅ | ✅ | Check beta access status; IP rate limiting added 2026-03-21; response narrowed to {exists, passwordInitialized} only (data minimization) ✅ 2026-03-22; **Sentry captureException added 2026-05-11** |
 | `/api/beta/initialize-password` | POST | ✅ | ✅ | Beta user password init — now protected with N8N_API_KEY auth ✅ 2026-03-19 (was unauthenticated — account takeover vulnerability fixed); **Sentry captureException added 2026-05-11** |
 | `/api/newsletter/subscribe` | POST | ✅ | ✅ | Newsletter subscription; auth now required 2026-03-26; **Sentry captureException added 2026-06-08** |
 
 ---
 
-## 📊 API Completion Summary (pre-archive reference — to be rebaselined in Phase 2)
+## 📊 Live Surface Summary (current — 2026-07-27)
 
-> The counts below reflect the pre-archive 48-route surface and are retained for historical reference. Live route count is ~35 (see top of file); a fresh summary will be produced after Phase 2.
+| Metric | Count | How verified |
+|--------|-------|--------------|
+| Raw `route.ts` files | 84 | `find src/app/api -name route.ts` |
+| Live routes (excl. `_archive`) | 71 | `find src/app/api -name route.ts -not -path "*_archive*"` |
+| Archived routes | 13 | 84 − 71 |
+| Sentry `captureException` coverage | ~63/64 non-archive routes | 2026-06-08 audit; only the NextAuth catch-all re-export uncovered |
+| Mutation handlers gaining `checkRateLimit` on 2026-07-27 | 12 (across 10 routes) | see the Last-Updated block at the top of this file |
+| Test files / tests | 123 / 2451 | `npx vitest run` (2451 passed, 0 failed) |
+| tsc errors / lint | 0 / 0 warnings, 0 errors | `npx tsc --noEmit`, `npm run lint` |
+| TS/TSX under `src/` (excl. `_archive`) | 412 | `find src -type f \( -name "*.ts" -o -name "*.tsx" \) -not -path "*/_archive/*"` |
+
+> **Caveat on rate limiting:** `checkRateLimit` **fails open** when the Upstash env vars are absent, so the coverage row above describes code, not enforced production behavior, until `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` are set in Vercel.
+
+---
+
+## 📊 API Completion Summary (pre-archive reference — HISTORICAL, superseded by the table above)
+
+> The counts below reflect the pre-archive 48-route surface and are retained for historical reference only. They do **not** describe the current live surface — use the "Live Surface Summary (current)" table above.
 
 
 | Category | Total | Working | Partial | Broken | Not Started |

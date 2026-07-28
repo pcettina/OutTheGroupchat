@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { authOptions } from '@/lib/auth';
 import { logger } from '@/lib/logger';
 import { captureException } from '@/lib/sentry';
+import { apiRateLimiter, checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
 import { z } from 'zod';
 
 const createInvitationSchema = z.object({
@@ -84,6 +85,15 @@ export async function POST(req: Request) {
 
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    // This handler fans out invite emails, so cap it per user.
+    const rl = await checkRateLimit(apiRateLimiter, `invitations-create:${session.user.id}`);
+    if (!rl.success) {
+      return NextResponse.json(
+        { success: false, error: 'Rate limit exceeded' },
+        { status: 429, headers: getRateLimitHeaders(rl) }
+      );
     }
 
     const body: unknown = await req.json();

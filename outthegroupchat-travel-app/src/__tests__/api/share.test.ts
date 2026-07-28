@@ -42,6 +42,33 @@ vi.mock('@/lib/prisma', async (importOriginal) => {
 });
 
 // ---------------------------------------------------------------------------
+// Mock: @/lib/rate-limit
+// The real module builds an Upstash Ratelimit client from the live credentials
+// in .env/.env.local (which vitest auto-loads), so every post-auth handler call
+// would perform a real HTTPS round-trip with retry/backoff and intermittently
+// exceed the 5s default test timeout. Mocking the network boundary here matches
+// the convention already used by the other API test files.
+// ---------------------------------------------------------------------------
+vi.mock('@/lib/rate-limit', () => ({
+  apiRateLimiter: null,
+  aiRateLimiter: null,
+  authRateLimiter: null,
+  creationQuotaLimiter: null,
+  checkRateLimit: vi
+    .fn()
+    .mockResolvedValue({ success: true, limit: 100, remaining: 99, reset: 0 }),
+  getRateLimitHeaders: vi.fn().mockReturnValue({}),
+}));
+
+import { checkRateLimit } from '@/lib/rate-limit';
+
+const mockCheckRateLimit = vi.mocked(checkRateLimit);
+
+/** Rate-limit verdicts used by the rate-limit coverage tests below. */
+const RATE_LIMIT_OK = { success: true, limit: 100, remaining: 99, reset: 0 };
+const RATE_LIMIT_BLOCKED = { success: false, limit: 100, remaining: 0, reset: 0 };
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 function makeRequest(body: unknown): Request {
@@ -74,6 +101,10 @@ describe('POST /api/feed/share', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    // Re-arm the rate-limit mock: clearing/resetting mocks drops queued return
+    // values and a bare checkRateLimit would resolve `undefined`, making every
+    // post-auth test 500 on `rl.success`.
+    mockCheckRateLimit.mockResolvedValue(RATE_LIMIT_OK);
     const mod = await import('@/app/api/feed/share/route');
     POST = mod.POST;
   });
@@ -200,5 +231,34 @@ describe('POST /api/feed/share', () => {
 
     const res = await POST(makeRequest({ itemId: 'trip-1', itemType: 'trip', message: 'Amazing destination!' }));
     expect(res.status).toBe(200);
+  });
+
+  // -------------------------------------------------------------------------
+  // Rate limiting. This route returns a bare { error } body on 429.
+  // -------------------------------------------------------------------------
+  it('returns 429 when the rate limit is exceeded', async () => {
+    vi.mocked(getServerSession).mockResolvedValue(mockSession);
+    mockCheckRateLimit.mockResolvedValueOnce(RATE_LIMIT_BLOCKED);
+
+    const res = await POST(makeRequest({ itemId: 'trip-1', itemType: 'trip' }));
+    const json = await res.json();
+
+    expect(res.status).toBe(429);
+    expect(json.error).toBe('Rate limit exceeded');
+    expect(prisma.trip.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('succeeds when under the rate limit', async () => {
+    vi.mocked(getServerSession).mockResolvedValue(mockSession);
+    vi.mocked(prisma.trip.findFirst).mockResolvedValue(mockPublicTrip as Awaited<ReturnType<typeof prisma.trip.findFirst>>);
+    vi.mocked(prisma.trip.findUnique).mockResolvedValue(mockPublicTrip as Awaited<ReturnType<typeof prisma.trip.findUnique>>);
+    vi.mocked(prisma.notification.create).mockResolvedValue({} as Awaited<ReturnType<typeof prisma.notification.create>>);
+
+    const res = await POST(makeRequest({ itemId: 'trip-1', itemType: 'trip' }));
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.success).toBe(true);
+    expect(mockCheckRateLimit).toHaveBeenCalledOnce();
   });
 });

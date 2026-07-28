@@ -17,6 +17,27 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { getServerSession } from 'next-auth';
 import { prisma } from '@/lib/prisma';
+// ---------------------------------------------------------------------------
+// Mock: @/lib/rate-limit
+// The real module builds an Upstash Ratelimit client from the live credentials
+// in .env/.env.local (which vitest auto-loads) — any handler that reaches
+// checkRateLimit then performs a real HTTPS round-trip with retry/backoff and
+// intermittently exceeds the 5s default test timeout. Neither route exercised
+// in this file consults the limiter today, so this is defensive parity with the
+// other API test files: if either handler is later rate-limited, these tests
+// will not silently start hitting the network.
+// ---------------------------------------------------------------------------
+vi.mock('@/lib/rate-limit', () => ({
+  apiRateLimiter: null,
+  aiRateLimiter: null,
+  authRateLimiter: null,
+  creationQuotaLimiter: null,
+  checkRateLimit: vi
+    .fn()
+    .mockResolvedValue({ success: true, limit: 100, remaining: 99, reset: 0 }),
+  getRateLimitHeaders: vi.fn().mockReturnValue({}),
+}));
+
 import * as healthRoute from '@/app/api/health/route';
 import * as usersRoute from '@/app/api/users/[userId]/route';
 

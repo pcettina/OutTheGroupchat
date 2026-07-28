@@ -53,16 +53,37 @@ vi.mock('@/lib/prisma', async (importOriginal) => {
   };
 });
 
+// ---------------------------------------------------------------------------
+// Mock: @/lib/rate-limit
+// The real module builds an Upstash Ratelimit client from the live credentials
+// in .env/.env.local (which vitest auto-loads), so every post-auth handler call
+// would perform a real HTTPS round-trip with retry/backoff and intermittently
+// exceed the 5s default test timeout. Mocking the network boundary here matches
+// the convention already used by the other API test files.
+// ---------------------------------------------------------------------------
+vi.mock('@/lib/rate-limit', () => ({
+  apiRateLimiter: null,
+  aiRateLimiter: null,
+  authRateLimiter: null,
+  creationQuotaLimiter: null,
+  checkRateLimit: vi
+    .fn()
+    .mockResolvedValue({ success: true, limit: 100, remaining: 99, reset: 0 }),
+  getRateLimitHeaders: vi.fn().mockReturnValue({}),
+}));
+
 import { GET, PATCH } from '@/app/api/notifications/route';
 import {
   PATCH as patchById,
   DELETE as deleteById,
 } from '@/app/api/notifications/[notificationId]/route';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 // ---------------------------------------------------------------------------
 // Typed mock references
 // ---------------------------------------------------------------------------
 const mockGetServerSession = vi.mocked(getServerSession);
+const mockCheckRateLimit = vi.mocked(checkRateLimit);
 const mockNotification = prisma.notification as unknown as {
   findMany: ReturnType<typeof vi.fn>;
   count: ReturnType<typeof vi.fn>;
@@ -128,6 +149,10 @@ async function parseJson(res: Response) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // MUST re-arm after vi.resetAllMocks(): reset wipes the factory-level
+  // mockResolvedValue, after which checkRateLimit resolves `undefined` and
+  // every post-auth test 500s on `rl.success`.
+  mockCheckRateLimit.mockResolvedValue({ success: true, limit: 100, remaining: 99, reset: 0 });
 });
 
 // ===========================================================================

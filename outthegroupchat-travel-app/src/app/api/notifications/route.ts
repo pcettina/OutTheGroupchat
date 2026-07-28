@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { authOptions } from '@/lib/auth';
 import { logger } from '@/lib/logger';
 import { captureException } from '@/lib/sentry';
+import { apiRateLimiter, checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
 import { z } from 'zod';
 
 const getNotificationsQuerySchema = z.object({
@@ -72,6 +73,14 @@ export async function PATCH(req: Request) {
 
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const rl = await checkRateLimit(apiRateLimiter, `notifications-mark-read:${session.user.id}`);
+    if (!rl.success) {
+      return NextResponse.json(
+        { success: false, error: 'Rate limit exceeded' },
+        { status: 429, headers: getRateLimitHeaders(rl) }
+      );
     }
 
     await prisma.notification.updateMany({

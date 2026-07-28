@@ -188,14 +188,9 @@ vi.mock('@/lib/prisma', () => ({
       findUnique: vi.fn(),
       upsert: vi.fn(),
     },
-    destinationCache: {
-      findFirst: vi.fn(),
-      findMany: vi.fn(),
-      findUnique: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(),
-      upsert: vi.fn(),
-    },
+    // `destinationCache` mock removed 2026-07-27: the DestinationCache model was
+    // retired from prisma/schema.prisma on 2026-07-25 (Day 14 M2) and no test
+    // references the mock.
     crew: {
       findFirst: vi.fn(),
       findMany: vi.fn(),

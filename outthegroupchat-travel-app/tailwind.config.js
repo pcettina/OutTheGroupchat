@@ -60,11 +60,26 @@ module.exports = {
           },
           maraschino: '#3A1F2B',
           bg: {
+            // DEFAULT resolves bare `bg-otg-bg` / `text-otg-bg`, used in ~15 shipped
+            // components as shorthand for the app background. Aliases `dark` — dark is
+            // the default mode (<html class="dark"> in layout.tsx). Additive only:
+            // `otg-bg-dark` / `otg-bg-light` are unchanged.
+            DEFAULT: '#15110E',
             dark: '#15110E',
             light: '#FAF3E7',
           },
+          // Elevated panel/card surface on otg.bg.dark. Same warm-black family
+          // (hue 24°, matching otg.border) one step up the lightness ladder:
+          // bg.dark 6.9% → surface 10.2% → border 13.9%, so hairlines still read
+          // against it. 1.08:1 vs bg.dark — deliberate dark-theme elevation.
+          surface: '#1F1915',
           text: {
             bright: '#F5EBDD',
+            // Mid-emphasis body text, between bright and dim: hue 34° / L 59.6%
+            // sits between dim (32° / 49.0%) and bright (35° / 91.4%).
+            // WCAG AA: 6.31:1 on otg.surface, 6.82:1 on otg.bg.dark,
+            // 5.41:1 on otg.maraschino — passes 4.5:1 body-text on all of them.
+            muted: '#A79A89',
             dim: '#8B7E6F',
           },
           border: '#2B221C',

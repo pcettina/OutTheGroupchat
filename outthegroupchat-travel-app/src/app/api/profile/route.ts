@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { authOptions } from '@/lib/auth';
 import { logger } from '@/lib/logger';
 import { captureException } from '@/lib/sentry';
+import { apiRateLimiter, checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
 import { z } from 'zod';
 
 // Kept in lockstep with the sibling schema in /api/users/[userId] so the two
@@ -64,6 +65,14 @@ export async function PUT(req: Request) {
 
     if (!session?.user?.id) {
       return new NextResponse('Unauthorized', { status: 401 });
+    }
+
+    const rl = await checkRateLimit(apiRateLimiter, `profile-update:${session.user.id}`);
+    if (!rl.success) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded' },
+        { status: 429, headers: getRateLimitHeaders(rl) }
+      );
     }
 
     const body = await req.json();

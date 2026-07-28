@@ -28,14 +28,35 @@ import { prisma } from '@/lib/prisma';
 import { processInvitations } from '@/lib/invitations';
 
 // ---------------------------------------------------------------------------
+// Mock: @/lib/rate-limit
+// The real module builds an Upstash Ratelimit client from the live credentials
+// in .env/.env.local (which vitest auto-loads), so every post-auth handler call
+// would perform a real HTTPS round-trip with retry/backoff and intermittently
+// exceed the 5s default test timeout. Mocking the network boundary here matches
+// the convention already used by the other API test files.
+// ---------------------------------------------------------------------------
+vi.mock('@/lib/rate-limit', () => ({
+  apiRateLimiter: null,
+  aiRateLimiter: null,
+  authRateLimiter: null,
+  creationQuotaLimiter: null,
+  checkRateLimit: vi
+    .fn()
+    .mockResolvedValue({ success: true, limit: 100, remaining: 99, reset: 0 }),
+  getRateLimitHeaders: vi.fn().mockReturnValue({}),
+}));
+
+// ---------------------------------------------------------------------------
 // Static import of the route handler under test
 // ---------------------------------------------------------------------------
 import { POST as invitationsPOST } from '@/app/api/invitations/route';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 // ---------------------------------------------------------------------------
 // Typed references to mocked modules
 // ---------------------------------------------------------------------------
 const mockGetServerSession = vi.mocked(getServerSession);
+const mockCheckRateLimit = vi.mocked(checkRateLimit);
 const mockProcessInvitations = vi.mocked(processInvitations);
 const mockPrismaTripMember = vi.mocked(prisma.tripMember);
 
@@ -86,8 +107,16 @@ function makePostRequest(body: unknown): NextRequest {
 // ---------------------------------------------------------------------------
 // Reset all mocks before each test to prevent state leakage
 // ---------------------------------------------------------------------------
+/** Rate-limit verdicts used by the rate-limit coverage tests below. */
+const RATE_LIMIT_OK = { success: true, limit: 100, remaining: 99, reset: 0 };
+const RATE_LIMIT_BLOCKED = { success: false, limit: 100, remaining: 0, reset: 0 };
+
 beforeEach(() => {
   vi.resetAllMocks();
+  // MUST re-arm after vi.resetAllMocks(): reset wipes the factory-level
+  // mockResolvedValue, after which checkRateLimit resolves `undefined` and
+  // every post-auth test 500s on `rl.success`.
+  mockCheckRateLimit.mockResolvedValue(RATE_LIMIT_OK);
 });
 
 // ===========================================================================
@@ -400,5 +429,39 @@ describe('POST /api/invitations', () => {
     expect(res.status).toBe(500);
     expect(body.success).toBe(false);
     expect(body.error).toBe('Failed to create invitations');
+  });
+
+  // -------------------------------------------------------------------------
+  // Rate limiting. This route returns the house envelope on 429:
+  // { success: false, error }.
+  // -------------------------------------------------------------------------
+  it('returns 429 when the rate limit is exceeded', async () => {
+    mockGetServerSession.mockResolvedValueOnce(MOCK_SESSION);
+    mockCheckRateLimit.mockResolvedValueOnce(RATE_LIMIT_BLOCKED);
+
+    const req = makePostRequest({ tripId: MOCK_TRIP_ID, emails: ['friend@example.com'] });
+    const res = await invitationsPOST(req);
+    const body = await res.json();
+
+    expect(res.status).toBe(429);
+    expect(body.success).toBe(false);
+    expect(body.error).toBe('Rate limit exceeded');
+    expect(mockPrismaTripMember.findFirst).not.toHaveBeenCalled();
+    expect(mockProcessInvitations).not.toHaveBeenCalled();
+  });
+
+  it('succeeds when under the rate limit', async () => {
+    mockGetServerSession.mockResolvedValueOnce(MOCK_SESSION);
+    mockPrismaTripMember.findFirst.mockResolvedValueOnce(MOCK_TRIP_MEMBER_OWNER);
+    mockProcessInvitations.mockResolvedValueOnce(MOCK_PROCESS_RESULT);
+
+    const req = makePostRequest({ tripId: MOCK_TRIP_ID, emails: ['friend@example.com'] });
+    const res = await invitationsPOST(req);
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(mockCheckRateLimit).toHaveBeenCalledOnce();
+    expect(mockProcessInvitations).toHaveBeenCalledOnce();
   });
 });

@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { useSession, signOut } from 'next-auth/react';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Search, Newspaper, Bell, User, Users, Calendar, Mail, LogOut, Menu, X, ChevronDown, MapPin, Shield, Target, Map, Compass, Hash, Settings, UserCog, UserPlus } from 'lucide-react';
+import { Sparkles, Search, Newspaper, Bell, User, Users, Calendar, LogOut, Menu, X, ChevronDown, MapPin, Shield, Target, Map, Compass, Hash, Settings, UserCog, UserPlus } from 'lucide-react';
 
 export function Navigation() {
   const { data: session, status } = useSession();
@@ -177,14 +177,6 @@ export function Navigation() {
                             >
                               <MapPin className="w-4 h-4" />
                               Check-ins
-                            </Link>
-                            <Link
-                              href="/invitations"
-                              className="flex items-center gap-2 px-3 py-2 text-sm text-otg-text-bright hover:bg-otg-bg-dark/60 hover:text-otg-sodium rounded-lg transition-colors"
-                              onClick={() => setIsProfileOpen(false)}
-                            >
-                              <Mail className="w-4 h-4" />
-                              Invitations
                             </Link>
                             <Link
                               href="/settings/profile"

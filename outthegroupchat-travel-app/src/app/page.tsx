@@ -4,51 +4,69 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { useSession, signIn } from 'next-auth/react';
-import { useState } from 'react';
-import { Users, MapPin, CheckCircle2, ArrowRight } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Users, MapPin, CheckCircle2, ArrowRight, Radio, EyeOff } from 'lucide-react';
 import { Navigation } from '@/components/Navigation';
+
+type Tone = 'sodium' | 'tile' | 'bourbon' | 'neutral';
 
 // Brief voice: sentence case everywhere. No emoji. No exclamations.
 // "Corner booth at a dimly-lit Lower East Side bar at 10:47 PM."
-const features = [
+// Every line below describes shipped behavior (docs/PRODUCT_VISION.md, R2/R3/R6/R7/R11/R16).
+// No traction claims, no metrics, no testimonials — this is a pre-launch page.
+const features: ReadonlyArray<{
+  key: string;
+  tone: Tone;
+  icon: ReactNode;
+  title: string;
+  description: string;
+}> = [
   {
-    key: 'crew',
-    tone: 'sodium' as const,
+    key: 'signal',
+    tone: 'sodium',
+    icon: <Radio className="w-6 h-6" />,
+    title: 'Signal, don’t schedule',
+    description:
+      'Say what you’re up for — a topic and a time window like evening or brunch, up to a week out. No invite to send, nobody put on the spot.',
+  },
+  {
+    key: 'group',
+    tone: 'tile',
     icon: <Users className="w-6 h-6" />,
-    title: 'Build your Crew',
+    title: 'Two is enough',
     description:
-      'Accept an invite, then text plans without texting. Your Crew sees when you’re around and when you’re out.',
+      'When two people in your Crew are up for the same thing in an overlapping window, a sub-crew forms on its own. Anyone else in your Crew can drop in with one tap.',
   },
   {
-    key: 'checkin',
-    tone: 'tile' as const,
+    key: 'venue',
+    tone: 'bourbon',
     icon: <MapPin className="w-6 h-6" />,
-    title: 'Check in somewhere',
+    title: 'The plan gets a place',
     description:
-      'Post a meetup anywhere — coffee, a run, the bar on the corner — and set how long you’re around.',
+      'The sub-crew picks a time and gets venue ideas matched to the topic, nudged by where things are picking up right now.',
   },
   {
-    key: 'showup',
-    tone: 'bourbon' as const,
-    icon: <CheckCircle2 className="w-6 h-6" />,
-    title: 'Actually show up',
+    key: 'privacy',
+    tone: 'neutral',
+    icon: <EyeOff className="w-6 h-6" />,
+    title: 'Your location, per outing',
     description:
-      'One-tap RSVP. See who’s on the way. Skip the group-chat scrollback and be somewhere real.',
+      'Nothing about where you are is shared until you say so. You choose who sees it, how precisely, and whether your name is on it — each time, not once.',
   },
 ];
 
-// Dimly lit diner metrics. Sentence case.
-const stats = [
-  { value: '10k+', label: 'meetups posted' },
-  { value: '50k+', label: 'people connected' },
-  { value: '100+', label: 'cities' },
-  { value: '4.9', label: 'rating' },
+// The loop, in three beats. Not metrics.
+const loopSteps = [
+  { key: 'signal', beat: 'Signal', detail: 'a topic and a window' },
+  { key: 'match', beat: 'Match', detail: 'two in your Crew is the threshold' },
+  { key: 'go', beat: 'Go', detail: 'coordinate, then pick what’s visible' },
 ];
 
-const toneClasses: Record<'sodium' | 'tile' | 'bourbon', string> = {
+const toneClasses: Record<Tone, string> = {
   sodium: 'bg-otg-sodium/15 text-otg-sodium ring-1 ring-otg-sodium/30',
   tile: 'bg-otg-tile/15 text-otg-tile ring-1 ring-otg-tile/30',
   bourbon: 'bg-otg-bourbon/15 text-otg-bourbon ring-1 ring-otg-bourbon/30',
+  neutral: 'bg-otg-text-bright/10 text-otg-text-bright ring-1 ring-otg-border',
 };
 
 export default function Home() {
@@ -116,29 +134,31 @@ export default function Home() {
                     <span className="absolute inset-0 rounded-full bg-otg-sodium animate-ping opacity-75" />
                     <span className="relative rounded-full w-2 h-2 bg-otg-sodium" />
                   </span>
-                  NYC — last call, tonight
+                  NYC first — one signal starts it
                 </motion.div>
 
                 <h1 className="font-display font-bold tracking-tight leading-[1.02] mb-6 text-5xl sm:text-6xl lg:text-7xl">
-                  <span className="text-otg-text-bright">Real plans with</span>
+                  <span className="text-otg-text-bright">Say what you’re</span>
                   <br />
-                  <span className="text-otg-text-bright">real people. </span>
-                  <span className="text-gradient">Tonight.</span>
+                  <span className="text-otg-text-bright">up for. The plan </span>
+                  <span className="text-gradient">forms itself.</span>
                 </h1>
 
                 <p className="text-lg sm:text-xl text-otg-text-dim mb-4 max-w-xl mx-auto lg:mx-0 leading-relaxed">
                   The social media app that wants to get you off your phone.
                 </p>
                 <p className="text-base sm:text-lg text-otg-text-dim mb-8 max-w-xl mx-auto lg:mx-0 leading-relaxed">
-                  NYC-first meetup network — check in, RSVP, invite your Crew, meet up IRL.
+                  Signal a topic and a time window. The moment two people in your Crew line up, a
+                  sub-crew forms with venue ideas — and your location stays yours until you choose to
+                  share it.
                 </p>
 
                 <div className="flex flex-col sm:flex-row gap-3 justify-center lg:justify-start">
                   <Link
-                    href={status === 'authenticated' ? '/checkins' : '/auth/signup'}
+                    href={status === 'authenticated' ? '/intents/new' : '/auth/signup'}
                     className="btn btn-primary text-base px-7 py-3.5"
                   >
-                    {status === 'authenticated' ? 'Who’s out tonight' : 'Get in the Groupchat'}
+                    {status === 'authenticated' ? 'Signal what you’re up for' : 'Get in the Groupchat'}
                     <ArrowRight className="w-5 h-5 ml-2" />
                   </Link>
                   {status !== 'authenticated' && (
@@ -173,20 +193,20 @@ export default function Home() {
                   )}
                 </div>
 
-                {/* Stats row */}
-                <div className="grid grid-cols-4 gap-4 mt-12 pt-8 border-t border-otg-border">
-                  {stats.map((stat, i) => (
+                {/* The loop, in three beats — no metrics, no traction claims */}
+                <div className="grid grid-cols-3 gap-4 mt-12 pt-8 border-t border-otg-border">
+                  {loopSteps.map((step, i) => (
                     <motion.div
-                      key={stat.label}
+                      key={step.key}
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.4 + i * 0.1 }}
                       className="text-center"
                     >
                       <div className="text-2xl sm:text-3xl font-display font-bold text-gradient">
-                        {stat.value}
+                        {step.beat}
                       </div>
-                      <div className="text-xs sm:text-sm text-otg-text-dim mt-1">{stat.label}</div>
+                      <div className="text-xs sm:text-sm text-otg-text-dim mt-1">{step.detail}</div>
                     </motion.div>
                   ))}
                 </div>
@@ -200,7 +220,7 @@ export default function Home() {
                 className="relative hidden lg:block"
               >
                 <div className="relative w-full aspect-square">
-                  {/* Floating card 1 — the meetup */}
+                  {/* Floating card 1 — the intent signal */}
                   <motion.div
                     animate={{ y: [0, -10, 0] }}
                     transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
@@ -210,34 +230,37 @@ export default function Home() {
                       <div className="avatar avatar-md">JD</div>
                       <div>
                         <div className="font-semibold text-sm text-otg-text-bright">
-                          Coffee at Blank Street
+                          Up for grabbing a drink
                         </div>
                         <div className="text-xs text-otg-text-dim">
-                          Saturday 10am · Williamsburg
+                          Evening · Lower East Side
                         </div>
                       </div>
                     </div>
                     <div className="flex gap-2">
-                      <span className="badge badge-primary">Coffee</span>
-                      <span className="badge badge-secondary">Casual</span>
+                      <span className="badge badge-primary">Drinks</span>
+                      <span className="badge badge-secondary">Interested</span>
                     </div>
                   </motion.div>
 
-                  {/* Floating card 2 — the RSVPs */}
+                  {/* Floating card 2 — the sub-crew forming at two */}
                   <motion.div
                     animate={{ y: [0, 10, 0] }}
                     transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
                     className="absolute bottom-20 left-0 w-56 card p-4 shadow-xl"
                   >
-                    <div className="text-sm font-medium text-otg-text-bright mb-2">Who’s coming</div>
-                    <div className="text-2xl font-display font-bold text-gradient mb-2">8 RSVPs</div>
-                    <div className="progress">
-                      <div className="progress-bar" style={{ width: '80%' }} />
+                    <div className="text-sm font-medium text-otg-text-bright mb-2">
+                      Sub-crew forming
                     </div>
-                    <div className="text-xs text-otg-text-dim mt-2">2 spots left</div>
+                    <div className="text-2xl font-display font-bold text-gradient mb-2">
+                      Drinks · Evening
+                    </div>
+                    <div className="text-xs text-otg-text-dim">
+                      Two in your Crew are up for the same thing
+                    </div>
                   </motion.div>
 
-                  {/* Floating card 3 — the confirmation */}
+                  {/* Floating card 3 — the per-outing visibility choice */}
                   <motion.div
                     animate={{ y: [0, -5, 0] }}
                     transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
@@ -245,7 +268,7 @@ export default function Home() {
                   >
                     <div className="flex items-center gap-2 text-otg-tile">
                       <CheckCircle2 className="w-5 h-5" />
-                      <span className="font-medium text-sm">You’re in — see you there</span>
+                      <span className="font-medium text-sm">You’re in — visibility is yours</span>
                     </div>
                   </motion.div>
 
@@ -272,12 +295,12 @@ export default function Home() {
                 <span className="text-otg-text-bright"> real life</span>
               </h2>
               <p className="text-lg text-otg-text-dim max-w-2xl mx-auto">
-                Stop making plans that never happen. OutTheGroupchat makes showing up easy — in three
-                quiet taps.
+                Nobody has to be the one who organizes it. You signal what you’re up for; the group
+                assembles around whoever else is up for the same thing.
               </p>
             </motion.div>
 
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
               {features.map((feature, i) => (
                 <motion.div
                   key={feature.key}
@@ -317,10 +340,11 @@ export default function Home() {
                   Put your phone down somewhere good.
                 </h2>
                 <p className="text-lg text-otg-text-dim mb-8 max-w-xl mx-auto">
-                  Post your first meetup in a couple taps and see who shows up. Free to start.
+                  Signal one thing you’re up for and let it find the people. Nothing about where you
+                  are is shared until you choose to share it.
                 </p>
                 <Link
-                  href={status === 'authenticated' ? '/meetups/new' : '/auth/signup'}
+                  href={status === 'authenticated' ? '/intents/new' : '/auth/signup'}
                   className="btn btn-primary text-base px-8 py-3.5"
                 >
                   Get in the Groupchat
@@ -348,6 +372,17 @@ export default function Home() {
                   OutTheGroupchat
                 </span>
               </div>
+              <nav className="flex items-center gap-5 text-sm text-otg-text-dim">
+                <Link href="/about" className="hover:text-otg-text-bright transition-colors">
+                  About
+                </Link>
+                <Link href="/privacy" className="hover:text-otg-text-bright transition-colors">
+                  Privacy
+                </Link>
+                <Link href="/terms" className="hover:text-otg-text-bright transition-colors">
+                  Terms
+                </Link>
+              </nav>
               <p className="text-sm text-otg-text-dim">
                 &copy; {new Date().getFullYear()} OutTheGroupchat. NYC.
               </p>

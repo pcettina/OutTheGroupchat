@@ -105,17 +105,38 @@ vi.mock('@/lib/prisma', async (importOriginal) => {
 });
 
 // ---------------------------------------------------------------------------
+// Mock: @/lib/rate-limit
+// The real module builds an Upstash Ratelimit client from the live credentials
+// in .env/.env.local (which vitest auto-loads), so every post-auth handler call
+// would perform a real HTTPS round-trip with retry/backoff and intermittently
+// exceed the 5s default test timeout. Mocking the network boundary here matches
+// the convention already used by the other API test files.
+// ---------------------------------------------------------------------------
+vi.mock('@/lib/rate-limit', () => ({
+  apiRateLimiter: null,
+  aiRateLimiter: null,
+  authRateLimiter: null,
+  creationQuotaLimiter: null,
+  checkRateLimit: vi
+    .fn()
+    .mockResolvedValue({ success: true, limit: 100, remaining: 99, reset: 0 }),
+  getRateLimitHeaders: vi.fn().mockReturnValue({}),
+}));
+
+// ---------------------------------------------------------------------------
 // Import route handlers after mocks are registered
 // ---------------------------------------------------------------------------
 import { POST as pusherAuthPOST } from '@/app/api/pusher/auth/route';
 import { POST as commentsPOST } from '@/app/api/feed/comments/route';
 import { POST as engagementPOST } from '@/app/api/feed/engagement/route';
 import { POST as sharePOST } from '@/app/api/feed/share/route';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 // ---------------------------------------------------------------------------
 // Typed references
 // ---------------------------------------------------------------------------
 const mockGetServerSession = vi.mocked(getServerSession);
+const mockCheckRateLimit = vi.mocked(checkRateLimit);
 const mockGetPusherServer = vi.mocked(getPusherServer);
 const mockPrismaActivity = vi.mocked(prisma.activity);
 const mockPrismaActivityComment = vi.mocked(prisma.activityComment);
@@ -183,6 +204,10 @@ async function parseJson(res: Response) {
 // ---------------------------------------------------------------------------
 beforeEach(() => {
   vi.clearAllMocks();
+  // Re-arm the rate-limit mock. Clearing/resetting mocks drops queued return
+  // values, and a bare checkRateLimit would resolve `undefined`, making every
+  // post-auth handler 500 on `rl.success`.
+  mockCheckRateLimit.mockResolvedValue({ success: true, limit: 100, remaining: 99, reset: 0 });
 });
 
 // ===========================================================================

@@ -19,14 +19,39 @@ import { NextRequest } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { prisma } from '@/lib/prisma';
 
+// ---------------------------------------------------------------------------
+// Mock: @/lib/rate-limit
+// The real module builds an Upstash Ratelimit client from the live credentials
+// in .env/.env.local (which vitest auto-loads), so every handler call past the
+// API-key gate would perform a real HTTPS round-trip with retry/backoff and
+// intermittently exceed the 5s default test timeout. Mocking the network
+// boundary here matches the convention used by the other API test files.
+// ---------------------------------------------------------------------------
+vi.mock('@/lib/rate-limit', () => ({
+  apiRateLimiter: null,
+  aiRateLimiter: null,
+  authRateLimiter: null,
+  creationQuotaLimiter: null,
+  checkRateLimit: vi
+    .fn()
+    .mockResolvedValue({ success: true, limit: 5, remaining: 4, reset: 0 }),
+  getRateLimitHeaders: vi.fn().mockReturnValue({}),
+}));
+
 import { POST as betaSignupPOST } from '@/app/api/beta/signup/route';
 import { GET as betaStatusGET } from '@/app/api/beta/status/route';
 import { POST as newsletterSubscribePOST } from '@/app/api/newsletter/subscribe/route';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 // ---------------------------------------------------------------------------
 // Typed references to mocked Prisma
 // ---------------------------------------------------------------------------
 const mockPrismaUser = vi.mocked(prisma.user);
+const mockCheckRateLimit = vi.mocked(checkRateLimit);
+
+/** Rate-limit verdicts used by the rate-limit coverage tests below. */
+const RATE_LIMIT_OK = { success: true, limit: 5, remaining: 4, reset: 0 };
+const RATE_LIMIT_BLOCKED = { success: false, limit: 5, remaining: 0, reset: 0 };
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -66,6 +91,10 @@ function makeNewsletterRequest(body: unknown, apiKey?: string): Request {
 describe('POST /api/beta/signup', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Re-arm the rate-limit mock: clearing/resetting mocks drops queued return
+    // values and a bare checkRateLimit would resolve `undefined`, making every
+    // request past the API-key gate 500 on `rl.success`.
+    mockCheckRateLimit.mockResolvedValue(RATE_LIMIT_OK);
     vi.stubEnv('N8N_API_KEY', VALID_API_KEY);
   });
 
@@ -178,6 +207,69 @@ describe('POST /api/beta/signup', () => {
     const body = await res.json();
     expect(body.error).toMatch(/already exists/i);
   });
+
+  // -------------------------------------------------------------------------
+  // Rate limiting. This session-less route is keyed by client IP and returns a
+  // bare { error } body on 429.
+  // -------------------------------------------------------------------------
+  it('returns 429 when the IP rate limit is exceeded, before touching the DB', async () => {
+    mockCheckRateLimit.mockResolvedValueOnce(RATE_LIMIT_BLOCKED);
+
+    const req = makeSignupRequest({ email: 'flood@example.com' }, VALID_API_KEY);
+    const res = await betaSignupPOST(req);
+    const body = await res.json();
+
+    expect(res.status).toBe(429);
+    expect(body.error).toBe('Too many requests. Please try again later.');
+    expect(mockPrismaUser.findUnique).not.toHaveBeenCalled();
+    expect(mockPrismaUser.create).not.toHaveBeenCalled();
+  });
+
+  it('keys the rate limit by client IP from x-forwarded-for', async () => {
+    mockCheckRateLimit.mockResolvedValueOnce(RATE_LIMIT_BLOCKED);
+
+    const req = new Request('http://localhost:3000/api/beta/signup', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': VALID_API_KEY,
+        'x-forwarded-for': '203.0.113.9, 10.0.0.1',
+      },
+      body: JSON.stringify({ email: 'flood@example.com' }),
+    });
+    const res = await betaSignupPOST(req);
+
+    expect(res.status).toBe(429);
+    expect(mockCheckRateLimit).toHaveBeenCalledWith(null, 'beta-signup-ip:203.0.113.9');
+  });
+
+  it('succeeds when under the rate limit', async () => {
+    mockPrismaUser.findUnique.mockResolvedValueOnce(null);
+    mockPrismaUser.create.mockResolvedValueOnce({
+      id: 'user-rl-1',
+      email: 'under@example.com',
+      name: null,
+      betaSignupDate: new Date(),
+      passwordInitialized: false,
+      password: null,
+    } as never);
+
+    const req = makeSignupRequest({ email: 'under@example.com' }, VALID_API_KEY);
+    const res = await betaSignupPOST(req);
+    const body = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(body.success).toBe(true);
+    expect(mockCheckRateLimit).toHaveBeenCalledOnce();
+  });
+
+  it('does not consult the rate limiter when the API key is invalid', async () => {
+    const req = makeSignupRequest({ email: 'user@example.com' }, 'wrong-key');
+    const res = await betaSignupPOST(req);
+
+    expect(res.status).toBe(401);
+    expect(mockCheckRateLimit).not.toHaveBeenCalled();
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -186,6 +278,7 @@ describe('POST /api/beta/signup', () => {
 describe('GET /api/beta/status', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCheckRateLimit.mockResolvedValue(RATE_LIMIT_OK);
   });
 
   it('returns 400 when email is missing', async () => {
@@ -256,6 +349,7 @@ const mockGetServerSession = vi.mocked(getServerSession);
 describe('POST /api/newsletter/subscribe', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCheckRateLimit.mockResolvedValue(RATE_LIMIT_OK);
     vi.stubEnv('N8N_API_KEY', VALID_API_KEY);
     // newsletter/subscribe now requires auth — provide session by default for success paths
     mockGetServerSession.mockResolvedValue(MOCK_NEWSLETTER_SESSION as never);

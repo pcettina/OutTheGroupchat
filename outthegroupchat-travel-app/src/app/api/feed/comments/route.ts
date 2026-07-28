@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth';
 import { logError } from '@/lib/logger';
 import { captureException } from '@/lib/sentry';
 import { extractMentionTokens } from '@/lib/mentions';
+import { apiRateLimiter, checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
 import { z } from 'zod';
 
 const postCommentSchema = z.object({
@@ -108,6 +109,14 @@ export async function POST(req: Request) {
 
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const rl = await checkRateLimit(apiRateLimiter, `feed-comment-create:${session.user.id}`);
+    if (!rl.success) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded' },
+        { status: 429, headers: getRateLimitHeaders(rl) }
+      );
     }
 
     const body = await req.json();
@@ -322,6 +331,14 @@ export async function DELETE(req: Request) {
 
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const rl = await checkRateLimit(apiRateLimiter, `feed-comment-delete:${session.user.id}`);
+    if (!rl.success) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded' },
+        { status: 429, headers: getRateLimitHeaders(rl) }
+      );
     }
 
     const { searchParams } = new URL(req.url);

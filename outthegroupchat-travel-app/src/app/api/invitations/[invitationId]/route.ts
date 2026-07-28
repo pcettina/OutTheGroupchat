@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { logger } from '@/lib/logger';
 import { captureException } from '@/lib/sentry';
+import { apiRateLimiter, checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
 
 const respondSchema = z.object({
   action: z.enum(['accept', 'decline']),
@@ -28,6 +29,14 @@ export async function POST(
 
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const rl = await checkRateLimit(apiRateLimiter, `invitation-respond:${session.user.id}`);
+    if (!rl.success) {
+      return NextResponse.json(
+        { success: false, error: 'Rate limit exceeded' },
+        { status: 429, headers: getRateLimitHeaders(rl) }
+      );
     }
 
     const invitation = await prisma.tripInvitation.findUnique({

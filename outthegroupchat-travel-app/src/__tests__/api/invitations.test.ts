@@ -22,6 +22,27 @@ import { getServerSession } from 'next-auth';
 import { prisma } from '@/lib/prisma';
 
 // ---------------------------------------------------------------------------
+// Mock: @/lib/rate-limit
+// The real module builds an Upstash Ratelimit client from the live credentials
+// in .env/.env.local (which vitest auto-loads), so every post-auth handler call
+// would perform a real HTTPS round-trip with retry/backoff and intermittently
+// exceed the 5s default test timeout. Mocking the network boundary here matches
+// the convention already used by the other API test files.
+// ---------------------------------------------------------------------------
+vi.mock('@/lib/rate-limit', () => ({
+  apiRateLimiter: null,
+  aiRateLimiter: null,
+  authRateLimiter: null,
+  creationQuotaLimiter: null,
+  checkRateLimit: vi
+    .fn()
+    .mockResolvedValue({ success: true, limit: 100, remaining: 99, reset: 0 }),
+  getRateLimitHeaders: vi.fn().mockReturnValue({}),
+}));
+
+import { checkRateLimit } from '@/lib/rate-limit';
+
+// ---------------------------------------------------------------------------
 // Import route handlers under test
 // ---------------------------------------------------------------------------
 import { GET as invitationsGETBase } from '@/app/api/invitations/route';
@@ -61,6 +82,7 @@ if (!mockTripInvitation.updateMany) {
 // Typed references to mocked modules
 // ---------------------------------------------------------------------------
 const mockGetServerSession = vi.mocked(getServerSession);
+const mockCheckRateLimit = vi.mocked(checkRateLimit);
 const mockPrismaTripMember = vi.mocked(prisma.tripMember);
 const mockPrismaNotification = vi.mocked(prisma.notification);
 
@@ -160,8 +182,16 @@ async function parseJson(res: Response) {
 // ---------------------------------------------------------------------------
 // Reset all mocks between tests to prevent state leakage.
 // ---------------------------------------------------------------------------
+/** Rate-limit verdicts used by the rate-limit coverage tests below. */
+const RATE_LIMIT_OK = { success: true, limit: 100, remaining: 99, reset: 0 };
+const RATE_LIMIT_BLOCKED = { success: false, limit: 100, remaining: 0, reset: 0 };
+
 beforeEach(() => {
   vi.clearAllMocks();
+  // Re-arm the rate-limit mock. Clearing/resetting mocks drops queued return
+  // values, and a bare checkRateLimit would resolve `undefined`, making every
+  // post-auth handler 500 on `rl.success`.
+  mockCheckRateLimit.mockResolvedValue(RATE_LIMIT_OK);
 });
 
 // ===========================================================================
@@ -545,5 +575,37 @@ describe('POST /api/invitations/[invitationId]', () => {
     expect(res.status).toBe(500);
     expect(body.success).toBe(false);
     expect(body.error).toBe('Failed to respond to invitation');
+  });
+
+  // -------------------------------------------------------------------------
+  // Rate limiting. This route returns the house envelope on 429:
+  // { success: false, error }.
+  // -------------------------------------------------------------------------
+  it('returns 429 when the rate limit is exceeded', async () => {
+    mockCheckRateLimit.mockResolvedValueOnce(RATE_LIMIT_BLOCKED);
+
+    const res = await callPost(MOCK_INVITATION_ID, { action: 'accept' });
+    const body = await parseJson(res);
+
+    expect(res.status).toBe(429);
+    expect(body.success).toBe(false);
+    expect(body.error).toBe('Rate limit exceeded');
+    expect(mockTripInvitation.findUnique).not.toHaveBeenCalled();
+    expect(mockTripInvitation.update).not.toHaveBeenCalled();
+  });
+
+  it('succeeds when under the rate limit', async () => {
+    mockTripInvitation.findUnique.mockResolvedValueOnce(MOCK_INVITATION_DETAIL);
+    mockTripInvitation.update.mockResolvedValueOnce({
+      ...MOCK_INVITATION_DETAIL,
+      status: 'DECLINED',
+    });
+
+    const res = await callPost(MOCK_INVITATION_ID, { action: 'decline' });
+    const body = await parseJson(res);
+
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(mockCheckRateLimit).toHaveBeenCalledOnce();
   });
 });

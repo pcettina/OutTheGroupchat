@@ -44,17 +44,38 @@ vi.mock('@/lib/prisma', async (importOriginal) => {
   };
 });
 
+// ---------------------------------------------------------------------------
+// Mock: @/lib/rate-limit
+// The real module builds an Upstash Ratelimit client from the live credentials
+// in .env/.env.local (which vitest auto-loads), so every post-auth handler call
+// would perform a real HTTPS round-trip with retry/backoff and intermittently
+// exceed the 5s default test timeout. Mocking the network boundary here matches
+// the convention already used by the other API test files.
+// ---------------------------------------------------------------------------
+vi.mock('@/lib/rate-limit', () => ({
+  apiRateLimiter: null,
+  aiRateLimiter: null,
+  authRateLimiter: null,
+  creationQuotaLimiter: null,
+  checkRateLimit: vi
+    .fn()
+    .mockResolvedValue({ success: true, limit: 100, remaining: 99, reset: 0 }),
+  getRateLimitHeaders: vi.fn().mockReturnValue({}),
+}));
+
 // Import handlers after the mock declaration.
 import { GET, PATCH } from '@/app/api/notifications/route';
 import {
   PATCH as patchById,
   DELETE as deleteById,
 } from '@/app/api/notifications/[notificationId]/route';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 // ---------------------------------------------------------------------------
 // Typed references to mocked modules
 // ---------------------------------------------------------------------------
 const mockGetServerSession = vi.mocked(getServerSession);
+const mockCheckRateLimit = vi.mocked(checkRateLimit);
 const mockPrismaNotification = prisma.notification as unknown as {
   findMany: ReturnType<typeof vi.fn>;
   count: ReturnType<typeof vi.fn>;
@@ -117,8 +138,16 @@ async function parseJson(res: Response) {
 // ---------------------------------------------------------------------------
 // Reset all mocks between tests to prevent state leakage.
 // ---------------------------------------------------------------------------
+/** Rate-limit verdicts used by the rate-limit coverage tests below. */
+const RATE_LIMIT_OK = { success: true, limit: 100, remaining: 99, reset: 0 };
+const RATE_LIMIT_BLOCKED = { success: false, limit: 100, remaining: 0, reset: 0 };
+
 beforeEach(() => {
   vi.clearAllMocks();
+  // Re-arm the rate-limit mock. Clearing/resetting mocks drops queued return
+  // values, and a bare checkRateLimit would resolve `undefined`, making every
+  // post-auth handler 500 on `rl.success`.
+  mockCheckRateLimit.mockResolvedValue(RATE_LIMIT_OK);
 });
 
 // ===========================================================================
@@ -396,5 +425,98 @@ describe('DELETE /api/notifications/[notificationId]', () => {
     expect(mockPrismaNotification.delete).toHaveBeenCalledWith({
       where: { id: MOCK_NOTIF_ID },
     });
+  });
+});
+
+// ===========================================================================
+// Rate limiting — mutation handlers on the notification routes
+//
+// These routes return the house envelope on 429: { success: false, error }.
+// ===========================================================================
+describe('Rate limiting — notification mutation handlers', () => {
+  const ROUTE_PARAMS = { params: { notificationId: MOCK_NOTIF_ID } };
+
+  it('PATCH /api/notifications returns 429 when the rate limit is exceeded', async () => {
+    mockGetServerSession.mockResolvedValueOnce(MOCK_SESSION);
+    mockCheckRateLimit.mockResolvedValueOnce(RATE_LIMIT_BLOCKED);
+
+    const res = await PATCH(makeRequest('/api/notifications', { method: 'PATCH' }));
+    const body = await parseJson(res);
+
+    expect(res.status).toBe(429);
+    expect(body.success).toBe(false);
+    expect(body.error).toBe('Rate limit exceeded');
+    expect(mockPrismaNotification.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('PATCH /api/notifications succeeds when under the rate limit', async () => {
+    mockGetServerSession.mockResolvedValueOnce(MOCK_SESSION);
+    mockPrismaNotification.updateMany.mockResolvedValueOnce({ count: 2 });
+
+    const res = await PATCH(makeRequest('/api/notifications', { method: 'PATCH' }));
+    const body = await parseJson(res);
+
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(mockCheckRateLimit).toHaveBeenCalledOnce();
+    expect(mockPrismaNotification.updateMany).toHaveBeenCalledOnce();
+  });
+
+  it('PATCH /api/notifications/[notificationId] returns 429 when the rate limit is exceeded', async () => {
+    mockGetServerSession.mockResolvedValueOnce(MOCK_SESSION);
+    mockCheckRateLimit.mockResolvedValueOnce(RATE_LIMIT_BLOCKED);
+
+    const req = makeRequest(`/api/notifications/${MOCK_NOTIF_ID}`, { method: 'PATCH' });
+    const res = await patchById(req, ROUTE_PARAMS);
+    const body = await parseJson(res);
+
+    expect(res.status).toBe(429);
+    expect(body.success).toBe(false);
+    expect(body.error).toBe('Rate limit exceeded');
+    expect(mockPrismaNotification.findUnique).not.toHaveBeenCalled();
+    expect(mockPrismaNotification.update).not.toHaveBeenCalled();
+  });
+
+  it('PATCH /api/notifications/[notificationId] succeeds when under the rate limit', async () => {
+    mockGetServerSession.mockResolvedValueOnce(MOCK_SESSION);
+    mockPrismaNotification.findUnique.mockResolvedValueOnce(MOCK_NOTIFICATION);
+    mockPrismaNotification.update.mockResolvedValueOnce({ ...MOCK_NOTIFICATION, read: true });
+
+    const req = makeRequest(`/api/notifications/${MOCK_NOTIF_ID}`, { method: 'PATCH' });
+    const res = await patchById(req, ROUTE_PARAMS);
+    const body = await parseJson(res);
+
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(mockCheckRateLimit).toHaveBeenCalledOnce();
+  });
+
+  it('DELETE /api/notifications/[notificationId] returns 429 when the rate limit is exceeded', async () => {
+    mockGetServerSession.mockResolvedValueOnce(MOCK_SESSION);
+    mockCheckRateLimit.mockResolvedValueOnce(RATE_LIMIT_BLOCKED);
+
+    const req = makeRequest(`/api/notifications/${MOCK_NOTIF_ID}`, { method: 'DELETE' });
+    const res = await deleteById(req, ROUTE_PARAMS);
+    const body = await parseJson(res);
+
+    expect(res.status).toBe(429);
+    expect(body.success).toBe(false);
+    expect(body.error).toBe('Rate limit exceeded');
+    expect(mockPrismaNotification.delete).not.toHaveBeenCalled();
+  });
+
+  it('DELETE /api/notifications/[notificationId] succeeds when under the rate limit', async () => {
+    mockGetServerSession.mockResolvedValueOnce(MOCK_SESSION);
+    mockPrismaNotification.findUnique.mockResolvedValueOnce(MOCK_NOTIFICATION);
+    mockPrismaNotification.delete.mockResolvedValueOnce(MOCK_NOTIFICATION);
+
+    const req = makeRequest(`/api/notifications/${MOCK_NOTIF_ID}`, { method: 'DELETE' });
+    const res = await deleteById(req, ROUTE_PARAMS);
+    const body = await parseJson(res);
+
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(mockCheckRateLimit).toHaveBeenCalledOnce();
+    expect(mockPrismaNotification.delete).toHaveBeenCalledOnce();
   });
 });

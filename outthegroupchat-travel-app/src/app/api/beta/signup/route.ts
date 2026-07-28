@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { logger } from '@/lib/logger';
 import { captureException } from '@/lib/sentry';
+import { authRateLimiter, checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
 
 const BetaSignupSchema = z.object({
   email: z.string().email(),
@@ -15,6 +16,17 @@ function validateApiKey(request: Request): boolean {
   return apiKey === process.env.N8N_API_KEY;
 }
 
+/** Best-effort client IP from proxy headers (Vercel sets x-forwarded-for). */
+function getClientIp(req: Request): string {
+  const fwd = req.headers.get('x-forwarded-for');
+  if (fwd) {
+    const first = fwd.split(',')[0];
+    if (first && first.trim()) return first.trim();
+  }
+  const real = req.headers.get('x-real-ip');
+  return real && real.trim() ? real.trim() : 'unknown';
+}
+
 export async function POST(req: Request) {
   try {
     // Validate API key
@@ -22,6 +34,20 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { error: 'Unauthorized - Invalid API key' },
         { status: 401 }
+      );
+    }
+
+    // This route is session-less and creates User rows, so an unthrottled caller
+    // could flood the database with accounts. Throttle by client IP with the
+    // strict auth limiter (same shared limiter + IP keying used by the sibling
+    // /api/beta/initialize-password route) BEFORE parsing or touching the DB.
+    const ip = getClientIp(req);
+    const rl = await checkRateLimit(authRateLimiter, `beta-signup-ip:${ip}`);
+    if (!rl.success) {
+      logger.warn({ ip, context: 'BETA_SIGNUP' }, 'Rate limit exceeded');
+      return NextResponse.json(
+        { error: 'Too many requests. Please try again later.' },
+        { status: 429, headers: getRateLimitHeaders(rl) }
       );
     }
 

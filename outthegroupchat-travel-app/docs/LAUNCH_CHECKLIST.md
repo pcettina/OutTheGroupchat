@@ -16,8 +16,8 @@
 > **⚠️ Scope change (2026-04-16):** This checklist is now STALE against the new social-meetup product. It will be rewritten in Phase 8 of `docs/REFACTOR_PLAN.md`. Trip-era checklist items below remain visible for reference but should **NOT** be used to gate launch. Readiness scores below reflect the archived trip product and are intentionally left unchanged to avoid implying progress against the new scope.
 >
 > **Target Launch:** Q2 2026 (Beta) — to be re-baselined post-pivot
-> **Current Status:** Refactoring (Phase 2 in progress — domain models added, DB migration pending)
-> **Last Updated:** 2026-07-26 (nightly/2026-07-26 — POST_PIVOT_STEADY_STATE: all 14 BUILD_PLAN Days ✅ COMPLETE, so this run reverted to steady-state task generation. Shipped R24 heatmap priority-2 wiring (`aggregate.ts`), **[SECURITY]** beta password/token rate-limiting (before-DB-lookup → no enumeration leak), Topic deep-link `?topic=` prefill, and 4 missing settings/crew nav links; +11 tests → **2425 / 123 files**; tsc 0, lint 0/0, prisma valid. PR https://github.com/pcettina/OutTheGroupchat/pull/155. Remaining beta gates stay operational/infra-only. **Prior:** nightly/2026-07-25 — BUILD_PLAN.md Day 14 "PWA + share previews + safe schema hygiene", the FINAL plan Day — **with it, all 14 Days of BUILD_PLAN.md are ✅ COMPLETE**. The app is now an **installable PWA** (NEW `public/manifest.json` + dependency-free `public/sw.js` network-first-with-offline-fallback service worker + `public/offline.html` offline shell + `src/components/pwa/PwaManager.tsx` prod-only registration + install affordance; `src/app/layout.tsx` gained `metadataBase`/`manifest`/`appleWebApp`/site OG+Twitter + a `viewport` export). **Share previews** — dynamic pages (`meetups/[id]`, `profile/[userId]`, `subcrews/[id]`) now emit OG/Twitter metadata via server `generateMetadata` layouts backed by NEW pure `src/lib/og/build-metadata.ts` (privacy-gated: only PUBLIC meetups expose real title/desc; non-public + all SubCrews get generic identity-free cards). The stale `/api/ai` comment refs were swept from `src/types/index.ts`. **Schema hygiene:** the fully-isolated `DestinationCache` model was retired from `prisma/schema.prisma` (both gates passed); entangled trip-era models remain deferred per BUILD_PLAN §3. NEW `lib/og-metadata.test.ts` (17) + `pwa-manifest.test.ts` (5) → 2414 tests / 122 files / 71 live routes (unchanged — OG layouts are pages, not routes). Lint 0/0, tsc 0, prisma valid. PR https://github.com/pcettina/OutTheGroupchat/pull/154. Remaining beta gates are operational/infra-only (Sentry DSN in Vercel, source maps, Pusher vars, Resend domain, `BLOB_READ_WRITE_TOKEN`, uptime monitor, status page, NEXTAUTH_SECRET audit) — they require Vercel config, not code.)
+> **Current Status (corrected 2026-07-27):** Phases 3–7 ✅ COMPLETE; **Phase 8 is code-side complete.** The "Refactoring (Phase 2 in progress)" line previously printed here was stale by months. Remaining launch blockers are (a) operational/env config — see the numbered Beta launch gates below, with the Upstash rate-limit gate being the easiest to miss — and (b) legal review of `/privacy` + `/terms`. Everything below the "Beta launch gates" section is trip-era history and is marked as such.
+> **Last Updated:** 2026-07-27 (nightly/2026-07-27 — REFACTOR_HEURISTIC / POST_PIVOT_STEADY_STATE. **This run included a truth pass on this document, which was actively misleading.** Corrections: (1) §8.7 marked `/about`, `/privacy`, `/terms` `[x]` COMPLETE while the directories were **empty** — they are now genuinely built (public server components + `LegalPageShell`), so they stay checked, but each now carries the caveat that the legal text is an **unreviewed engineering draft with open placeholders and is not launch-ready as legal copy**; (2) the stale "Open PRs (status as of 2026-05-09)" block (#59 / #67 / #99–#102) was **deleted** — all long resolved; (3) the trip-era Phase 4/5/6 rows and the legacy E2E rows (signup → trip creation, survey flow, voting flow) are now explicitly marked as describing an **archived product**, so they can no longer be read as outstanding work; (4) still-open items were added honestly — NEXTAUTH_SECRET strength audit, auth-flow E2E (signup → verify → signin), inline form-validation errors, keyboard-nav + screen-reader pass, and the absence of Core Web Vitals / API response-time monitoring; (5) a **HIGH env blocker** was added: `checkRateLimit` **fails open** when the Upstash vars are unset, so every rate limit in the app is a silent production no-op until they are configured. Code shipped tonight: the legal surface above, `checkRateLimit` on **12 mutation handlers across 10 routes** (incl. the previously-unlimited public `POST /api/beta/signup`), a landing-page rewrite removing fabricated social proof, removal of the 404ing `/invitations` nav entry, 26 new rate-limit tests, and 3 previously-undefined Tailwind tokens. Tests **2451 / 123 files**; tsc 0, lint 0/0, prisma valid; 71 live routes unchanged. **Prior:** nightly/2026-07-26 — POST_PIVOT_STEADY_STATE: all 14 BUILD_PLAN Days ✅ COMPLETE, so this run reverted to steady-state task generation. Shipped R24 heatmap priority-2 wiring (`aggregate.ts`), **[SECURITY]** beta password/token rate-limiting (before-DB-lookup → no enumeration leak), Topic deep-link `?topic=` prefill, and 4 missing settings/crew nav links; +11 tests → **2425 / 123 files**; tsc 0, lint 0/0, prisma valid. PR https://github.com/pcettina/OutTheGroupchat/pull/155. Remaining beta gates stay operational/infra-only. **Prior:** nightly/2026-07-25 — BUILD_PLAN.md Day 14 "PWA + share previews + safe schema hygiene", the FINAL plan Day — **with it, all 14 Days of BUILD_PLAN.md are ✅ COMPLETE**. The app is now an **installable PWA** (NEW `public/manifest.json` + dependency-free `public/sw.js` network-first-with-offline-fallback service worker + `public/offline.html` offline shell + `src/components/pwa/PwaManager.tsx` prod-only registration + install affordance; `src/app/layout.tsx` gained `metadataBase`/`manifest`/`appleWebApp`/site OG+Twitter + a `viewport` export). **Share previews** — dynamic pages (`meetups/[id]`, `profile/[userId]`, `subcrews/[id]`) now emit OG/Twitter metadata via server `generateMetadata` layouts backed by NEW pure `src/lib/og/build-metadata.ts` (privacy-gated: only PUBLIC meetups expose real title/desc; non-public + all SubCrews get generic identity-free cards). The stale `/api/ai` comment refs were swept from `src/types/index.ts`. **Schema hygiene:** the fully-isolated `DestinationCache` model was retired from `prisma/schema.prisma` (both gates passed); entangled trip-era models remain deferred per BUILD_PLAN §3. NEW `lib/og-metadata.test.ts` (17) + `pwa-manifest.test.ts` (5) → 2414 tests / 122 files / 71 live routes (unchanged — OG layouts are pages, not routes). Lint 0/0, tsc 0, prisma valid. PR https://github.com/pcettina/OutTheGroupchat/pull/154. Remaining beta gates are operational/infra-only (Sentry DSN in Vercel, source maps, Pusher vars, Resend domain, `BLOB_READ_WRITE_TOKEN`, uptime monitor, status page, NEXTAUTH_SECRET audit) — they require Vercel config, not code.)
 >
 > **Previous:** 2026-07-24 (nightly/2026-07-24 — BUILD_PLAN.md Day 13 "Heatmap polish + GDPR deletion". Users can now **permanently delete their account and all data** (GDPR right-to-erasure) via NEW `DELETE /api/users/me/delete` (typed `{confirm:"DELETE"}` body, auth + rate-limit + Sentry; `$transaction` pre-clears the 3 no-cascade FKs then `user.delete` cascades every other row — Crew/Meetup/CheckIn/Intent/Notification and **all HeatmapContribution presence/location history**; nothing retained), surfaced as a type-to-confirm danger zone at NEW `src/app/settings/account/page.tsx` (`DeleteAccountButton.tsx`, signs out on success, discloses the location-history erasure). Heatmap finalized: NEW pure `src/lib/heatmap/render-budget.ts` locks the R22 marker zoom threshold (z=15) + adds a z<10 density render budget (wired into `HeatmapMap.tsx`); `anchor-select.ts` gained the opt-in R24 priority-2 anchor tier. `setup.ts` gained `deleteMany` on trip/crew/meetupInvite mocks; no `schema.prisma` change. Tests → 2392 / 120 files / 71 live routes (+20 tests, +1 route). Lint 0/0, tsc 0, prisma valid. PR https://github.com/pcettina/OutTheGroupchat/pull/153. Beta gates remain operational/infra-only (Sentry DSN in Vercel, Pusher vars, Resend domain, `BLOB_READ_WRITE_TOKEN`, uptime monitor, NEXTAUTH_SECRET audit) — code-side account-deletion is now shipped.)
 >
@@ -172,9 +172,13 @@ These are the gates that must close before V1 beta launch.
 
 ---
 
-## 🧪 PHASE 4: Testing
+## 🧪 PHASE 4: Testing — 📦 TRIP-ERA HISTORY (archived product)
 
-### Unit Tests
+> **⚠️ Marked 2026-07-27.** This section describes the **archived trip-planning product**, not the current meetup network. The per-file test tallies below (trips, voting, survey, itinerary, AI, discover) count suites that now live in `src/__tests__/_archive/` and do **not** run in `npm test`. The authoritative current numbers are **2451 tests across 123 test files (2026-07-27)** — see `docs/CODEMAP.md` § Codebase Health.
+>
+> **Do not gate launch on any box in this section.** The genuinely-open testing item (auth-flow E2E) was lifted out and restated under "Known-open engineering gaps" in the Beta launch gates section above.
+
+### Unit Tests (trip-era counts — archived)
 - [x] Service layer tests ✅ 2026-03-23 (recommendation.service.test.ts TSC errors fixed; all tests passing)
 - [x] Utility function tests (email, geocoding, invitations, rate-limit) ✅ 2026-03-11
 - [x] API route tests (trips 30, voting 10, survey 11, feed 12) ✅ 2026-03-10
@@ -190,29 +194,35 @@ These are the gates that must close before V1 beta launch.
 - [x] API route tests (ai-generate-itinerary 31, ai-suggest-activities 25, discover-import 21) ✅ 2026-03-29
 - [x] API route tests (feed-extended 42, notifications-extended 33, health 14, trips-survey-voting-extended 23) ✅ 2026-04-16 — total: **1346 tests across 63 files**
 
-### Integration Tests
-- [ ] Auth flow tests
-- [x] Trip CRUD tests ✅ 2026-03-10
+### Integration Tests (trip-era — archived)
+- [x] Trip CRUD tests ✅ 2026-03-10 — 📦 archived, does not run
 - [x] Database operation tests (covered via API mocks) ✅ 2026-03-10
 
 ### E2E Tests (Critical Flows)
-- [x] Auth flow E2E spec created (Playwright) ✅ 2026-03-23 — e2e/auth-flow.spec.ts
-- [ ] User signup → trip creation → invite flow
-- [ ] Survey completion flow
-- [ ] Voting flow
+- [x] Auth flow E2E spec created (Playwright) ✅ 2026-03-23 — `e2e/auth-flow.spec.ts` (page-load/validation level, **not** a full signup→verify→signin journey)
+- 📦 ~~User signup → trip creation → invite flow~~ — **removed 2026-07-27: describes the archived trip product; there is no trip creation flow to test**
+- 📦 ~~Survey completion flow~~ — **removed 2026-07-27: archived trip product**
+- 📦 ~~Voting flow~~ — **removed 2026-07-27: archived trip product**
+- [ ] **Auth flow E2E: signup → verify → signin** — genuinely open; also listed under "Known-open engineering gaps" above
 
-### Manual Testing Checklist
+### Manual Testing Checklist (rewritten 2026-07-27 for the meetup product)
 ```bash
 □ Sign up with new account
 □ Sign in with existing account
-□ Create a new trip
-□ View trip details
-□ Invite a member (link-based)
-□ View feed
+□ Complete onboarding (Topics → Crew → first Intent)
+□ Signal an Intent on a Topic
+□ Auto-group into a SubCrew at >=2 Crew on the same Topic
+□ Coordinate: pick a venue, set a time, graduate to a Meetup
+□ RSVP to a Meetup
+□ Check in, and confirm the privacy picker honors the chosen visibility
+□ View feed + notifications
+□ Visit /about, /privacy, /terms while signed out (must not redirect)
+□ Delete account at /settings/account and confirm data is gone
 □ Navigate all pages
 □ Test on mobile browser
 □ Test on multiple browsers
 ```
+> The previous version of this block asked the tester to "Create a new trip" and "View trip details" — flows that no longer exist.
 
 ---
 
@@ -228,8 +238,8 @@ These are the gates that must close before V1 beta launch.
 
 ### Performance
 - [x] Vercel Analytics enabled ✅ 2026-03-16
-- [ ] Core Web Vitals monitoring
-- [ ] API response time tracking
+- [ ] **Core Web Vitals monitoring** — still open 2026-07-27. Vercel Analytics collects pageviews, but there are no CWV thresholds, budgets, or alerts
+- [ ] **API response time tracking** — still open 2026-07-27. No latency instrumentation or per-route budget exists on any of the 71 live routes
 
 ### Uptime
 - [ ] Uptime monitoring (BetterStack/Checkly)
@@ -239,11 +249,13 @@ These are the gates that must close before V1 beta launch.
 ### Logging
 - [x] Structured logging implemented (pino via @/lib/logger) ✅ 2026-03-09
 - [ ] Log aggregation configured
-- [ ] Debug logs removed from production (in progress: 59 → target ~20)
+- [x] Debug logs removed from production ✅ — **`console.*` count is 0 in non-archive `src/` (verified 2026-07-27).** The "in progress: 59 → target ~20" note was stale and has been corrected
 
 ---
 
 ## 🎨 PHASE 6: UI/UX Polish
+
+> **⚠️ Scope note (2026-07-27).** The `✅ Dec 17` rows in this section were checked against the **archived trip product**. Where a row names a trip surface it is struck through as archived; the remaining rows (loading, error, responsive, accessibility) still apply to the meetup product, and every genuinely-open item here is restated under "Known-open engineering gaps" in the Beta launch gates section above.
 
 ### Loading States
 - [x] Skeleton loaders on all data-fetching pages ✅ Dec 17
@@ -251,7 +263,7 @@ These are the gates that must close before V1 beta launch.
 - [x] Optimistic updates where appropriate ✅ Dec 17
 
 ### Empty States
-- [x] No trips empty state ✅ Dec 17
+- 📦 ~~No trips empty state~~ ✅ Dec 17 — **archived product; no trips surface exists** (marked 2026-07-27)
 - [x] No notifications empty state ✅ Dec 17
 - [x] No search results state ✅ 2026-07-20 (BUILD_PLAN Day 9) — `/search` renders an empty state when the query returns no results
 
@@ -259,7 +271,7 @@ These are the gates that must close before V1 beta launch.
 - [x] Global error boundary ✅ 2026-03-13 (global-error.tsx)
 - [x] Friendly 404 page ✅ 2026-03-13 (not-found.tsx)
 - [x] Friendly 500 page ✅ 2026-03-13 (error.tsx)
-- [ ] Form validation errors inline
+- [ ] **Form validation errors inline** — still open 2026-07-27. Forms surface submit-time and server errors, but no per-field inline validation
 
 ### Responsive Design
 - [x] All pages tested on mobile ✅ Dec 17
@@ -269,14 +281,17 @@ These are the gates that must close before V1 beta launch.
 ### Accessibility
 - [x] Skip links implemented
 - [x] ARIA patterns in place
-- [ ] Keyboard navigation tested
-- [ ] Screen reader smoke pass
+- [ ] **Keyboard navigation tested** — still open 2026-07-27. No deliberate tab-order / focus-trap audit has been performed (modals, the privacy picker, and the type-to-confirm delete dialog are the highest-risk surfaces)
+- [ ] **Screen reader smoke pass** — still open 2026-07-27. Never run
 
 ### 8.7 Content & legal
 
-- [x] About page (`/about`)
-- [x] Privacy Policy (`/privacy`)
-- [x] Terms of Service (`/terms`)
+> **Corrected 2026-07-27.** These three rows were marked `[x]` COMPLETE while `src/app/about/`, `src/app/privacy/`, and `src/app/terms/` were **empty directories** — the checklist claimed a surface that did not exist. The pages are now genuinely built and publicly reachable, so the boxes are legitimately checked as *engineering* work. **They are not signed off as legal copy.**
+
+- [x] About page (`/about`) — `src/app/about/page.tsx`, public server component, built 2026-07-27
+- [x] Privacy Policy (`/privacy`) — `src/app/privacy/page.tsx`, built 2026-07-27. Accurately discloses the 3-axis location visibility model, the `HeatmapContribution` fields stored, the N≥3 anonymity floor, check-in visibility, the named third-party processors (Vercel, Neon, Upstash, Resend, Pusher, Google Places, Sentry, Vercel Blob), and the erasure path at `/settings/account`
+- [x] Terms of Service (`/terms`) — `src/app/terms/page.tsx`, built 2026-07-27
+- [ ] ⚠️ **BLOCKING — legal review of `/privacy` + `/terms`.** The shipped text is an **engineering draft written by the nightly build, not reviewed by a lawyer** (the pages render a banner saying so). Open placeholders requiring founder/counsel input: **contact mailboxes, legal entity name, governing law/jurisdiction, and liability cap.** Do **not** treat §8.7 as launch-ready legal copy until this is closed
 - [x] OG tags + Twitter Card metadata
 - [x] Favicon configured
 - [x] README.md aligned with V1 vision
@@ -294,11 +309,20 @@ The following are **blocking** for opening V1 beta to external users:
 5. Uptime monitor connected
 6. NEXTAUTH_SECRET audit confirmed in prod
 7. `BLOB_READ_WRITE_TOKEN` live in Vercel production (avatar upload returns 503 until set — BUILD_PLAN Day 12; non-blocking for launch if avatars are deferred, since the app degrades gracefully, but required for the profile-avatar feature to function)
+8. 🔴 **HIGH — `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` live in Vercel production.** `checkRateLimit` (`src/lib/rate-limit.ts`) **fails open** when these are unset: it returns "allowed" rather than throwing, so **every rate limit in the application is a silent no-op**. That includes all 12 mutation-handler limits added 2026-07-27 (notably the public, unauthenticated `POST /api/beta/signup`), the auth/password limits, and the daily creation quotas. Verified in `checkRateLimit`: when `limiter` is null it emits a `logger.warn('[RATE_LIMIT] Redis not configured, skipping rate limit check')` and returns `{ success: true, limit: 0, remaining: 0, reset: 0 }`. It is a **warn, not an error** — nothing fails, no test catches it, and the code reads as protected while production is not. Easy to miss precisely because it degrades silently instead of failing loudly. Set both vars before opening beta
+9. ⚠️ **Legal review of `/privacy` + `/terms`** — the shipped pages are an unreviewed engineering draft with open placeholders (contact mailboxes, legal entity, governing law, liability cap). See §8.7
+10. **NEXTAUTH_SECRET strength audit in production** — confirm the value in Vercel is a high-entropy secret (≥32 bytes from a CSPRNG), not a dev placeholder, and that it differs from any value ever committed or shared. Not yet verified
 
-Open PRs (status as of 2026-05-09):
-- PR #59 (`nightly/2026-04-24`) — open 15 days, contains AI tests that conflict with PR #65 AI removal. Resolve or close.
-- PR #67 (`nightly/2026-04-25`) — open, dead-component cleanup + security audit updates. Land or close.
-- PR #99–#102 — recent surgical-mode nightlies. Triage as a batch.
+### Known-open engineering gaps (not env-blocked)
+
+These are honest gaps in code/test coverage, tracked here so they are not mistaken for done:
+
+- [ ] **Auth-flow E2E: signup → verify email → signin.** The existing Playwright suites cover public smoke flows and the authenticated Crew→Meetup loop; the account-creation path itself has no end-to-end coverage
+- [ ] **Inline form-validation errors.** Forms surface submit-time/server errors but not per-field inline validation
+- [ ] **Keyboard navigation pass.** Skip links and ARIA patterns are in place, but no deliberate tab-order/focus-trap audit has been done
+- [ ] **Screen-reader smoke pass.** Never run
+- [ ] **Core Web Vitals monitoring.** Vercel Analytics is enabled, but no CWV thresholds or alerting exist
+- [ ] **API response-time tracking.** No latency instrumentation or budget on any route
 
 ---
 

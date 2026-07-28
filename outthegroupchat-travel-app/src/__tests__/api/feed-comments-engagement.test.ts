@@ -98,6 +98,25 @@ vi.mock('@/lib/prisma', async (importOriginal) => {
   };
 });
 
+// ---------------------------------------------------------------------------
+// Mock: @/lib/rate-limit
+// The real module builds an Upstash Ratelimit client from the live credentials
+// in .env/.env.local (which vitest auto-loads), so every post-auth handler call
+// would perform a real HTTPS round-trip with retry/backoff and intermittently
+// exceed the 5s default test timeout. Mocking the network boundary here matches
+// the convention already used by the other API test files.
+// ---------------------------------------------------------------------------
+vi.mock('@/lib/rate-limit', () => ({
+  apiRateLimiter: null,
+  aiRateLimiter: null,
+  authRateLimiter: null,
+  creationQuotaLimiter: null,
+  checkRateLimit: vi
+    .fn()
+    .mockResolvedValue({ success: true, limit: 100, remaining: 99, reset: 0 }),
+  getRateLimitHeaders: vi.fn().mockReturnValue({}),
+}));
+
 // Import handlers after the mock is registered.
 import {
   GET as commentsGET,
@@ -108,11 +127,13 @@ import {
   GET as engagementGET,
   POST as engagementPOST,
 } from '@/app/api/feed/engagement/route';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 // ---------------------------------------------------------------------------
 // Typed references to mocked modules
 // ---------------------------------------------------------------------------
 const mockGetServerSession = vi.mocked(getServerSession);
+const mockCheckRateLimit = vi.mocked(checkRateLimit);
 const mockPrismaActivity = vi.mocked(prisma.activity);
 const mockPrismaActivityComment = vi.mocked(prisma.activityComment);
 const mockPrismaSavedActivity = vi.mocked(prisma.savedActivity);
@@ -190,8 +211,16 @@ async function parseJson(res: Response) {
 // ---------------------------------------------------------------------------
 // Reset all mocks between tests to avoid state leakage.
 // ---------------------------------------------------------------------------
+/** Rate-limit verdicts used by the rate-limit coverage tests below. */
+const RATE_LIMIT_OK = { success: true, limit: 100, remaining: 99, reset: 0 };
+const RATE_LIMIT_BLOCKED = { success: false, limit: 100, remaining: 0, reset: 0 };
+
 beforeEach(() => {
   vi.clearAllMocks();
+  // Re-arm the rate-limit mock. Clearing/resetting mocks drops queued return
+  // values, and a bare checkRateLimit would resolve `undefined`, making every
+  // post-auth handler 500 on `rl.success`.
+  mockCheckRateLimit.mockResolvedValue(RATE_LIMIT_OK);
 });
 
 // ===========================================================================
@@ -1087,5 +1116,135 @@ describe('POST /api/feed/engagement', () => {
 
     expect(res.status).toBe(500);
     expect(body.error).toBe('Failed to update engagement');
+  });
+});
+
+// ===========================================================================
+// Rate limiting — feed mutation handlers
+//
+// These routes return a bare { error } body on 429 (no success envelope).
+// ===========================================================================
+describe('Rate limiting — feed mutation handlers', () => {
+  it('POST /api/feed/comments returns 429 when the rate limit is exceeded', async () => {
+    mockGetServerSession.mockResolvedValueOnce(MOCK_SESSION);
+    mockCheckRateLimit.mockResolvedValueOnce(RATE_LIMIT_BLOCKED);
+
+    const res = await commentsPOST(
+      makeRequest('/api/feed/comments', {
+        method: 'POST',
+        body: { itemId: MOCK_ACTIVITY_ID, itemType: 'activity', text: 'Hello' },
+      })
+    );
+    const body = await parseJson(res);
+
+    expect(res.status).toBe(429);
+    expect(body.error).toBe('Rate limit exceeded');
+    expect(mockPrismaActivity.findUnique).not.toHaveBeenCalled();
+    expect(mockPrismaActivityComment.create).not.toHaveBeenCalled();
+  });
+
+  it('POST /api/feed/comments succeeds when under the rate limit', async () => {
+    mockGetServerSession.mockResolvedValueOnce(MOCK_SESSION);
+    mockPrismaActivity.findUnique.mockResolvedValueOnce({
+      id: MOCK_ACTIVITY_ID,
+      tripId: MOCK_TRIP_ID,
+      // Own the trip so the handler skips the owner-notification branch.
+      trip: { ownerId: MOCK_USER_ID, title: 'Tokyo Adventure' },
+    } as unknown as Awaited<ReturnType<typeof prisma.activity.findUnique>>);
+    mockPrismaActivityComment.create.mockResolvedValueOnce({
+      id: MOCK_COMMENT_ID,
+      text: 'Hello',
+      createdAt: MOCK_CREATED_AT,
+      user: { id: MOCK_USER_ID, name: 'Comment Tester', image: null },
+    } as unknown as Awaited<ReturnType<typeof prisma.activityComment.create>>);
+
+    const res = await commentsPOST(
+      makeRequest('/api/feed/comments', {
+        method: 'POST',
+        body: { itemId: MOCK_ACTIVITY_ID, itemType: 'activity', text: 'Hello' },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockCheckRateLimit).toHaveBeenCalledOnce();
+    expect(mockPrismaActivityComment.create).toHaveBeenCalledOnce();
+  });
+
+  it('DELETE /api/feed/comments returns 429 when the rate limit is exceeded', async () => {
+    mockGetServerSession.mockResolvedValueOnce(MOCK_SESSION);
+    mockCheckRateLimit.mockResolvedValueOnce(RATE_LIMIT_BLOCKED);
+
+    const res = await commentsDELETE(
+      makeRequest(
+        `/api/feed/comments?commentId=${MOCK_COMMENT_ID}&itemType=activity`,
+        { method: 'DELETE' }
+      )
+    );
+    const body = await parseJson(res);
+
+    expect(res.status).toBe(429);
+    expect(body.error).toBe('Rate limit exceeded');
+    expect(mockPrismaActivityComment.delete).not.toHaveBeenCalled();
+  });
+
+  it('DELETE /api/feed/comments succeeds when under the rate limit', async () => {
+    mockGetServerSession.mockResolvedValueOnce(MOCK_SESSION);
+    mockPrismaActivityComment.findUnique.mockResolvedValueOnce({
+      userId: MOCK_USER_ID,
+    } as unknown as Awaited<ReturnType<typeof prisma.activityComment.findUnique>>);
+    mockPrismaActivityComment.delete.mockResolvedValueOnce(
+      {} as unknown as Awaited<ReturnType<typeof prisma.activityComment.delete>>
+    );
+
+    const res = await commentsDELETE(
+      makeRequest(
+        `/api/feed/comments?commentId=${MOCK_COMMENT_ID}&itemType=activity`,
+        { method: 'DELETE' }
+      )
+    );
+    const body = await parseJson(res);
+
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(mockCheckRateLimit).toHaveBeenCalledOnce();
+    expect(mockPrismaActivityComment.delete).toHaveBeenCalledOnce();
+  });
+
+  it('POST /api/feed/engagement returns 429 when the rate limit is exceeded', async () => {
+    mockGetServerSession.mockResolvedValueOnce(MOCK_SESSION);
+    mockCheckRateLimit.mockResolvedValueOnce(RATE_LIMIT_BLOCKED);
+
+    const res = await engagementPOST(
+      makeRequest('/api/feed/engagement', {
+        method: 'POST',
+        body: { itemId: MOCK_ACTIVITY_ID, itemType: 'activity', action: 'like' },
+      })
+    );
+    const body = await parseJson(res);
+
+    expect(res.status).toBe(429);
+    expect(body.error).toBe('Rate limit exceeded');
+    expect(mockPrismaSavedActivity.upsert).not.toHaveBeenCalled();
+  });
+
+  it('POST /api/feed/engagement succeeds when under the rate limit', async () => {
+    mockGetServerSession.mockResolvedValueOnce(MOCK_SESSION);
+    mockPrismaSavedActivity.upsert.mockResolvedValueOnce(
+      {} as unknown as Awaited<ReturnType<typeof prisma.savedActivity.upsert>>
+    );
+    mockPrismaSavedActivity.count.mockResolvedValueOnce(6);
+
+    const res = await engagementPOST(
+      makeRequest('/api/feed/engagement', {
+        method: 'POST',
+        body: { itemId: MOCK_ACTIVITY_ID, itemType: 'activity', action: 'like' },
+      })
+    );
+    const body = await parseJson(res);
+
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(mockCheckRateLimit).toHaveBeenCalledOnce();
+    expect(mockPrismaSavedActivity.upsert).toHaveBeenCalledOnce();
   });
 });
