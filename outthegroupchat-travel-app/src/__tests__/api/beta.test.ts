@@ -68,11 +68,14 @@ function makeSignupRequest(body: unknown, apiKey?: string): Request {
   });
 }
 
-function makeStatusRequest(email?: string): NextRequest {
+/** `apiKey: null` omits the x-api-key header entirely (unauthenticated caller). */
+function makeStatusRequest(email?: string, apiKey: string | null = VALID_API_KEY): NextRequest {
   const url = email
     ? `http://localhost:3000/api/beta/status?email=${encodeURIComponent(email)}`
     : 'http://localhost:3000/api/beta/status';
-  return new NextRequest(url, { method: 'GET' });
+  const headers: Record<string, string> = {};
+  if (apiKey !== null) headers['x-api-key'] = apiKey;
+  return new NextRequest(url, { method: 'GET', headers });
 }
 
 function makeNewsletterRequest(body: unknown, apiKey?: string): Request {
@@ -279,6 +282,38 @@ describe('GET /api/beta/status', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockCheckRateLimit.mockResolvedValue(RATE_LIMIT_OK);
+    // The route is an account-enumeration oracle, so the `exists` signal is
+    // gated on the same N8N_API_KEY shared secret used by /api/beta/signup.
+    vi.stubEnv('N8N_API_KEY', VALID_API_KEY);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('returns 401 without leaking existence when the API key is missing', async () => {
+    const req = makeStatusRequest('known@example.com', null);
+    const res = await betaStatusGET(req);
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.exists).toBeUndefined();
+    // No database read at all — response is uniform in shape and timing.
+    expect(mockPrismaUser.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('returns 401 when the API key is wrong', async () => {
+    const req = makeStatusRequest('known@example.com', 'wrong-key');
+    const res = await betaStatusGET(req);
+    expect(res.status).toBe(401);
+    expect(mockPrismaUser.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('fails closed with 401 when N8N_API_KEY is unset', async () => {
+    vi.stubEnv('N8N_API_KEY', '');
+    const req = makeStatusRequest('known@example.com', VALID_API_KEY);
+    const res = await betaStatusGET(req);
+    expect(res.status).toBe(401);
+    expect(mockPrismaUser.findUnique).not.toHaveBeenCalled();
   });
 
   it('returns 400 when email is missing', async () => {

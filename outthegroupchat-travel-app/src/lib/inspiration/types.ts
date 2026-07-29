@@ -45,13 +45,10 @@ export interface TripTemplate {
   tags: string[];
   highlights: string[];
   image: string;
-  rating: number;
-  usageCount: number;
 }
 
 export interface PopularDestination {
   city: string;
   country: string;
-  tripCount: number;
   topType: string;
 }

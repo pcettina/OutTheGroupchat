@@ -45,7 +45,7 @@ n8n Form Submission
 | `/api/beta/signup` | POST | Create passwordless user from beta signup | API Key |
 | `/api/newsletter/subscribe` | POST | Subscribe email to newsletter | API Key + Session |
 | `/api/beta/initialize-password` | POST | Set password for beta user | None (public) |
-| `/api/beta/status` | GET | Check beta signup status | None |
+| `/api/beta/status` | GET | Check beta signup status | API Key |
 
 ### n8n Workflow Quick Links
 - **Beta Signup Form** → `POST /api/beta/signup` (with `x-api-key` header)
@@ -196,14 +196,31 @@ npx prisma generate
 
 **Purpose:** Check if an email is signed up for beta (useful for n8n workflows)
 
+**Auth:** API Key — send the `x-api-key: <N8N_API_KEY>` header (same key as `/api/beta/signup`).
+
+> ⚠️ **Breaking change (2026-07-28):** this endpoint used to be public. The `exists`
+> flag is an account-enumeration primitive (probe any address, learn whether it has
+> an account), and its only guard was an IP rate limit that fails open when
+> `UPSTASH_REDIS_REST_*` is unset. It is now gated on the shared secret. Any n8n
+> HTTP Request node hitting this URL must add the `x-api-key` header, exactly as the
+> signup node already does. Callers without a valid key get a uniform `401` for every
+> address, with no database read.
+
 **Response (Success - 200):**
 ```json
 {
   "exists": true,
-  "email": "user@example.com",
-  "betaSignupDate": "2024-12-17T10:00:00.000Z",
-  "passwordInitialized": false,
-  "newsletterSubscribed": true
+  "passwordInitialized": false
+}
+```
+
+`email`, `betaSignupDate`, `newsletterSubscribed`, and `newsletterSubscribedAt` are
+deliberately omitted (data minimization, 2026-03-22).
+
+**Response (Error - 401):**
+```json
+{
+  "error": "Unauthorized - Invalid API key"
 }
 ```
 

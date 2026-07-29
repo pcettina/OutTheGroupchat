@@ -8,14 +8,11 @@ export interface Template {
   tags: string[];
   highlights: string[];
   image: string;
-  rating: number;
-  usageCount: number;
 }
 
 export interface Destination {
   city: string;
   country: string;
-  tripCount: number;
   topType: string;
 }
 

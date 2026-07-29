@@ -143,6 +143,9 @@ model User {
   reportsMade     Report[] @relation("ReportsMade")
   reportsReceived Report[] @relation("ReportsReceived")
 
+  // Group chat relations (Day 15 — messages authored by this user)
+  messages Message[] @relation("MessageAuthor")
+
   @@index([email])
   @@map("users")
 }
@@ -862,6 +865,7 @@ model Meetup {
   polls     Poll[]
   subCrew   SubCrew? // back-relation; set when a SubCrew coordinates into this Meetup
   reports   Report[]         @relation("MeetupReports")
+  thread    MessageThread? // back-relation; the group chat for this Meetup (Day 15)
 
   @@index([hostId])
   @@index([scheduledAt])
@@ -1092,6 +1096,7 @@ model SubCrew {
   topic   Topic           @relation(fields: [topicId], references: [id])
   meetup  Meetup?         @relation(fields: [meetupId], references: [id])
   members SubCrewMember[]
+  thread  MessageThread? // back-relation; the group chat for this SubCrew (Day 15)
 
   @@index([topicId, windowPreset, startAt])
 }
@@ -1247,4 +1252,56 @@ model Report {
   @@index([targetUserId])
   @@index([targetMeetupId])
   @@index([status])
+}
+
+// ============================================
+// GROUP CHAT MODELS (Day 15 — thread + message store)
+// ============================================
+
+/// Which kind of group a MessageThread hangs off. A thread is anchored to
+/// exactly one group: SUBCREW threads carry `subCrewId`, MEETUP threads carry
+/// `meetupId`. Membership (and therefore read/write access) is always derived
+/// from the anchor group — never stored on the thread itself.
+enum MessageThreadScope {
+  SUBCREW
+  MEETUP
+}
+
+/// A single group-chat conversation. One thread per SubCrew and one per Meetup
+/// (both anchors are `@unique`, so bootstrap is idempotent). Threads carry no
+/// membership rows of their own: access is resolved through the anchor group's
+/// members (`SubCrewMember`, or non-DECLINED `MeetupAttendee`). See
+/// `src/lib/chat/thread-access.ts`.
+model MessageThread {
+  id        String             @id @default(cuid())
+  scope     MessageThreadScope
+  subCrewId String?            @unique
+  meetupId  String?            @unique
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  subCrew  SubCrew?  @relation(fields: [subCrewId], references: [id], onDelete: Cascade)
+  meetup   Meetup?   @relation(fields: [meetupId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([scope])
+}
+
+/// One chat message inside a MessageThread. Deleting the thread (or its anchor
+/// group, which cascades into the thread) removes its messages. The
+/// `[threadId, createdAt]` index backs the newest-first cursor pagination in
+/// GET /api/threads/[threadId]/messages.
+model Message {
+  id        String   @id @default(cuid())
+  threadId  String
+  authorId  String
+  body      String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  thread MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  author User          @relation("MessageAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt])
+  @@index([authorId])
 }

@@ -378,6 +378,27 @@ vi.mock('@/lib/prisma', () => ({
       deleteMany: vi.fn(),
       count: vi.fn(),
     },
+    messageThread: {
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      create: vi.fn(),
+      upsert: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+      count: vi.fn(),
+    },
+    message: {
+      findMany: vi.fn(),
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      create: vi.fn(),
+      createMany: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+      deleteMany: vi.fn(),
+      count: vi.fn(),
+    },
     $queryRaw: vi.fn().mockResolvedValue([{ now: new Date() }]),
     $transaction: vi.fn().mockImplementation((fn: unknown) =>
       Array.isArray(fn)

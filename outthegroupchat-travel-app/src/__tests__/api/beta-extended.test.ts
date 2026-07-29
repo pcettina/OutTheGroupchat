@@ -114,13 +114,23 @@ const mockVerificationToken = {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function makeStatusRequest(emailParam?: string, ip?: string): NextRequest {
+/** `apiKey: null` omits the x-api-key header entirely (unauthenticated caller). */
+function makeStatusRequest(
+  emailParam?: string,
+  ip?: string,
+  apiKey: string | null = VALID_API_KEY,
+): NextRequest {
   const url = emailParam !== undefined
     ? `http://localhost:3000/api/beta/status?email=${encodeURIComponent(emailParam)}`
     : 'http://localhost:3000/api/beta/status';
   const headers: Record<string, string> = {};
   if (ip) {
     headers['x-forwarded-for'] = ip;
+  }
+  // The status route gates its `exists` signal on the N8N_API_KEY shared secret
+  // (account-enumeration guard); callers without it get a uniform 401.
+  if (apiKey !== null) {
+    headers['x-api-key'] = apiKey;
   }
   return new NextRequest(url, { method: 'GET', headers });
 }
@@ -241,6 +251,20 @@ describe('GET /api/beta/status — extended edge cases', () => {
     expect(vi.mocked(checkRateLimit).mock.calls[0]?.[1]).toBe(
       'beta-status:10.0.0.5',
     );
+  });
+
+  it('is not an enumeration oracle: unauthorized probes are byte-identical for known and unknown emails', async () => {
+    // A registered address and an unregistered one must be indistinguishable to
+    // an unauthenticated caller — same status, same body, and no DB read.
+    const known = await betaStatusGET(makeStatusRequest(TEST_EMAIL, undefined, null));
+    const unknown = await betaStatusGET(
+      makeStatusRequest('nobody@example.com', undefined, null),
+    );
+
+    expect(known.status).toBe(401);
+    expect(unknown.status).toBe(401);
+    expect(await known.text()).toBe(await unknown.text());
+    expect(vi.mocked(prisma.user.findUnique)).not.toHaveBeenCalled();
   });
 
   it('falls back to "anonymous" identifier when no IP headers are present', async () => {

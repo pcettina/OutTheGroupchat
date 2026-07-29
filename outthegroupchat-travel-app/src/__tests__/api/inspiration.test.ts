@@ -441,25 +441,64 @@ describe('GET /api/inspiration — sorting', () => {
     mockGetServerSession.mockResolvedValueOnce(MOCK_SESSION);
   });
 
-  it('sorts templates by usageCount desc when sortBy=popular', async () => {
+  // Templates are editorial content — there is no rating or usage data for
+  // them, so those fields must not exist on the wire at all.
+  it('never exposes fabricated rating/usageCount fields on templates', async () => {
     const res = await GET(makeRequest('/api/inspiration?sortBy=popular'));
     const body = await parseJson(res);
 
     expect(res.status).toBe(200);
-    const templates = body.data.templates as Array<{ usageCount: number }>;
-    for (let i = 0; i < templates.length - 1; i++) {
-      expect(templates[i].usageCount).toBeGreaterThanOrEqual(templates[i + 1].usageCount);
-    }
+    const templates = body.data.templates as Array<Record<string, unknown>>;
+    expect(templates.length).toBeGreaterThan(0);
+    templates.forEach((t) => {
+      expect(t).not.toHaveProperty('rating');
+      expect(t).not.toHaveProperty('usageCount');
+    });
   });
 
-  it('sorts templates by rating desc when sortBy=rating', async () => {
-    const res = await GET(makeRequest('/api/inspiration?sortBy=rating'));
+  it('leaves templates in authored order when sortBy=rating (no rating data)', async () => {
+    // One session is queued by beforeEach; this test issues two requests.
+    mockGetServerSession.mockResolvedValueOnce(MOCK_SESSION);
+
+    const ratingRes = await GET(makeRequest('/api/inspiration?sortBy=rating'));
+    const ratingBody = await parseJson(ratingRes);
+
+    const popularRes = await GET(makeRequest('/api/inspiration?sortBy=popular'));
+    const popularBody = await parseJson(popularRes);
+
+    expect(ratingRes.status).toBe(200);
+    const ids = (ratingBody.data.templates as Array<{ id: string }>).map((t) => t.id);
+    const popularIds = (popularBody.data.templates as Array<{ id: string }>).map((t) => t.id);
+    expect(ids).toEqual(popularIds);
+  });
+
+  it('sorts templates by ascending minimum budget when sortBy=budget-low', async () => {
+    const res = await GET(makeRequest('/api/inspiration?sortBy=budget-low'));
     const body = await parseJson(res);
 
     expect(res.status).toBe(200);
-    const templates = body.data.templates as Array<{ rating: number }>;
+    const templates = body.data.templates as Array<{
+      estimatedBudget: { min: number };
+    }>;
     for (let i = 0; i < templates.length - 1; i++) {
-      expect(templates[i].rating).toBeGreaterThanOrEqual(templates[i + 1].rating);
+      expect(templates[i].estimatedBudget.min).toBeLessThanOrEqual(
+        templates[i + 1].estimatedBudget.min
+      );
+    }
+  });
+
+  it('sorts templates by descending maximum budget when sortBy=budget-high', async () => {
+    const res = await GET(makeRequest('/api/inspiration?sortBy=budget-high'));
+    const body = await parseJson(res);
+
+    expect(res.status).toBe(200);
+    const templates = body.data.templates as Array<{
+      estimatedBudget: { max: number };
+    }>;
+    for (let i = 0; i < templates.length - 1; i++) {
+      expect(templates[i].estimatedBudget.max).toBeGreaterThanOrEqual(
+        templates[i + 1].estimatedBudget.max
+      );
     }
   });
 
@@ -579,21 +618,17 @@ describe('GET /api/inspiration — popular destinations', () => {
     expect(body.data.destinations).toHaveLength(8);
   });
 
-  it('each destination has city, country, tripCount, and topType fields', async () => {
+  it('each destination has city, country, and topType fields only', async () => {
     const res = await GET(makeRequest('/api/inspiration'));
     const body = await parseJson(res);
 
     expect(res.status).toBe(200);
-    body.data.destinations.forEach((dest: {
-      city: string;
-      country: string;
-      tripCount: number;
-      topType: string;
-    }) => {
+    body.data.destinations.forEach((dest: Record<string, unknown>) => {
       expect(typeof dest.city).toBe('string');
       expect(typeof dest.country).toBe('string');
-      expect(typeof dest.tripCount).toBe('number');
       expect(typeof dest.topType).toBe('string');
+      // No invented aggregate counts — nothing has been counted yet.
+      expect(dest).not.toHaveProperty('tripCount');
     });
   });
 

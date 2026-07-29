@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
@@ -9,6 +10,40 @@ import { captureException } from '@/lib/sentry';
 
 // Force dynamic rendering — this route reads request.url query params
 export const dynamic = 'force-dynamic';
+
+/**
+ * Account-enumeration guard.
+ *
+ * The `exists` boolean this route returns IS an account-enumeration primitive:
+ * an unauthenticated caller could probe arbitrary addresses and learn which
+ * ones have an account. The per-IP rate limit below is only a speed bump, and
+ * it fails OPEN whenever UPSTASH_REDIS_REST_* is unset (checkRateLimit returns
+ * success for a null limiter), which is the case in production today.
+ *
+ * No first-party UI calls this endpoint — the only consumer is the server-side
+ * n8n automation (see docs/N8N_BETA_NEWSLETTER_INTEGRATION.md), which already
+ * holds N8N_API_KEY for the sibling POST /api/beta/signup. So the signal is now
+ * gated on that same shared secret. Untrusted callers get an identical 401 for
+ * every address, with no database read at all — uniform in shape and in timing.
+ *
+ * Fails CLOSED: if N8N_API_KEY is unset there is no way to distinguish a trusted
+ * caller, so every request is rejected rather than answered. That matches the
+ * behavior of /api/beta/signup and keeps a missing env var from silently
+ * reopening the oracle.
+ */
+function isTrustedCaller(req: NextRequest): boolean {
+  const expected = process.env.N8N_API_KEY?.trim();
+  if (!expected) return false;
+
+  const provided = req.headers.get('x-api-key')?.trim();
+  if (!provided) return false;
+
+  const providedBuf = Buffer.from(provided, 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  // timingSafeEqual throws on length mismatch; the length itself is not secret.
+  if (providedBuf.length !== expectedBuf.length) return false;
+  return timingSafeEqual(providedBuf, expectedBuf);
+}
 
 const StatusQuerySchema = z.object({
   email: z.string().email('Invalid email format'),
@@ -46,6 +81,20 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(
         { error: 'Too many requests. Please try again later.' },
         { status: 429, headers: getRateLimitHeaders(rateLimitResult) }
+      );
+    }
+
+    // Auth gate BEFORE any parsing or DB access: an untrusted caller must not be
+    // able to use this route as an account oracle (or even as an email-syntax
+    // validator). Same 401 body for every input, so nothing leaks.
+    if (!isTrustedCaller(req)) {
+      logger.warn(
+        { ip, context: 'BETA_STATUS' },
+        'Rejected unauthorized beta status lookup'
+      );
+      return NextResponse.json(
+        { error: 'Unauthorized - Invalid API key' },
+        { status: 401 }
       );
     }
 

@@ -188,7 +188,9 @@ Invoke-RestMethod -Uri "$domain/api/newsletter/subscribe" `
 **Test Status Check:**
 
 ```powershell
-Invoke-RestMethod -Uri "$domain/api/beta/status?email=test@example.com" | ConvertTo-Json
+# Requires the N8N_API_KEY header — the endpoint returns 401 without it.
+Invoke-RestMethod -Uri "$domain/api/beta/status?email=test@example.com" `
+  -Headers @{ "x-api-key" = $apiKey } | ConvertTo-Json
 ```
 
 ---
@@ -326,7 +328,7 @@ Once deployed, you'll have:
 1. **Production URL:** `https://YOUR-PROJECT.vercel.app`
 2. **Beta Signup Endpoint:** `https://YOUR-PROJECT.vercel.app/api/beta/signup`
 3. **Newsletter Endpoint:** `https://YOUR-PROJECT.vercel.app/api/newsletter/subscribe`
-4. **Status Check:** `https://YOUR-PROJECT.vercel.app/api/beta/status?email=test@example.com`
+4. **Status Check:** `https://YOUR-PROJECT.vercel.app/api/beta/status?email=test@example.com` (requires `x-api-key`)
 
 ---
 

@@ -4,8 +4,9 @@
  * Route covered:
  *   GET /api/meetups/[id]/ics — downloadable RFC 5545 VCALENDAR for a meetup.
  *
- * Also directly exercises the exported ICS helpers (toIcsUtc, escapeIcsText,
- * foldLine).
+ * Also directly exercises the ICS helpers (toIcsUtc, escapeIcsText, foldLine)
+ * from @/lib/ics. They live in lib rather than the route file because Next.js
+ * only permits handler/config exports from an App Router route.
  *
  * Global mocks (prisma, next-auth, sentry, logger) are applied in
  * src/__tests__/setup.ts. Rate-limit is mocked locally to prevent any real
@@ -27,12 +28,8 @@ vi.mock('@/lib/rate-limit', () => ({
   getRateLimitHeaders: vi.fn().mockReturnValue({}),
 }));
 
-import {
-  GET,
-  toIcsUtc,
-  escapeIcsText,
-  foldLine,
-} from '@/app/api/meetups/[id]/ics/route';
+import { GET } from '@/app/api/meetups/[id]/ics/route';
+import { toIcsUtc, escapeIcsText, foldLine } from '@/lib/ics';
 import { checkRateLimit } from '@/lib/rate-limit';
 
 const mockGetServerSession = vi.mocked(getServerSession);

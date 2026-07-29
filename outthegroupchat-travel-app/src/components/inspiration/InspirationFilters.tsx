@@ -85,7 +85,6 @@ export function DestinationFilter({
             }`}
           >
             {dest.city}
-            <span className="ml-2 text-xs opacity-70">{dest.tripCount}+ trips</span>
           </button>
         ))}
       </div>

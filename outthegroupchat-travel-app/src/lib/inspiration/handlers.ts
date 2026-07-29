@@ -44,10 +44,17 @@ function filterTemplates(
     filtered = filtered.filter((t) => t.tags.includes(tripType));
   }
 
-  if (sortBy === 'popular') {
-    filtered = [...filtered].sort((a, b) => b.usageCount - a.usageCount);
-  } else if (sortBy === 'rating') {
-    filtered = [...filtered].sort((a, b) => b.rating - a.rating);
+  // Templates are editorial content with no usage or rating data, so
+  // 'popular' / 'rating' / 'recent' leave them in their authored order.
+  // Only budget sorts are backed by real values on the template itself.
+  if (sortBy === 'budget-low') {
+    filtered = [...filtered].sort(
+      (a, b) => a.estimatedBudget.min - b.estimatedBudget.min
+    );
+  } else if (sortBy === 'budget-high') {
+    filtered = [...filtered].sort(
+      (a, b) => b.estimatedBudget.max - a.estimatedBudget.max
+    );
   }
 
   return filtered;
