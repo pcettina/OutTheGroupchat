@@ -3,7 +3,7 @@
 **Created:** 2026-06-29 · **Refreshed:** 2026-07-27 (Arc 2 authored)
 **Horizon:** Arc 1 — 14 nightly builds, `nightly/2026-06-30` → `nightly/2026-07-13` (✅ all complete) · Arc 2 — 14 nightly builds, `nightly/2026-07-28` → `nightly/2026-08-10`
 **Owner of execution:** the `nightly-otgc-build` scheduled agent (reads this file in Phase 0, executes one Day per run).
-**Next Day to execute:** **Day 15** (first non-✅ entry).
+**Next Day to execute:** **Day 16** (first non-✅ entry).
 **Status legend:** ⬜ PENDING · 🟡 IN PROGRESS · ✅ COMPLETE (`<PR link>`, `<date>`) · ⏭️ SKIPPED (reason)
 
 ---
@@ -223,7 +223,7 @@ These are launch-blocking but **cannot be done by the nightly agent** (Vercel/DN
 >
 > **Scope note on the arc:** the ranked backlog held 15 Day-sized items for 14 slots. The compression taken is on multi-city (priority 9): **Day 27 ships the data layer + city selection in one green night**, and per-city hotness/venue seeding is carried to §3 as "Multi-city phase 2". Nothing else was trimmed or reordered.
 
-### Day 15 — `nightly/2026-07-28` — **Group chat I: thread + message schema and REST API** — Status: ⬜ PENDING
+### Day 15 — `nightly/2026-07-28` — **Group chat I: thread + message schema and REST API** — Status: ✅ COMPLETE (https://github.com/pcettina/OutTheGroupchat/pull/157, 2026-07-28)
 **Epic:** Give formed groups a durable place to talk. Backend only — a correct, access-controlled message store before any UI exists.
 **Goal:** A SubCrew member or Meetup attendee can create/resolve their group's thread and read + post messages over REST; a non-member gets 403 on every path.
 **Depends on:** nothing new (`SubCrewMember` and `MeetupAttendee` already define membership).
@@ -397,9 +397,9 @@ These are launch-blocking but **cannot be done by the nightly agent** (Vercel/DN
 **Smaller, newly found (2026-07-27) — good filler for a steady-state night:**
 - **Design-token drift.** `brand/palette.json` and `docs/design/DESIGN_BRIEF.md` no longer match `tailwind.config.js` after the token additions of 2026-07-26. Reconcile in one direction and say which is canonical.
 - **Contrast below WCAG AA.** `otg.text.dim` measures **4.40:1** on `otg.surface` (AA body text needs 4.5:1). Migrate small/secondary copy to the newer `text-otg-text-muted` token and re-measure; this is a sweep across many components, so it needs its own night.
-- **Fabricated data in `src/lib/inspiration/templates.ts`** — hardcoded ratings (`4.6`, `4.9`) and `usageCount` (`428`, `189`) are invented numbers rendered as if real. Either derive them or remove the fields; do not ship invented metrics.
+- ~~**Fabricated data in `src/lib/inspiration/templates.ts`** — hardcoded ratings (`4.6`, `4.9`) and `usageCount` (`428`, `189`) are invented numbers rendered as if real. Either derive them or remove the fields; do not ship invented metrics.~~ **✅ RESOLVED 2026-07-28** (https://github.com/pcettina/OutTheGroupchat/pull/157) — `TripTemplate.rating`, `TripTemplate.usageCount`, and `PopularDestination.tripCount` were deleted from the types and from all three render/sort sites (`InspirationGrid.tsx`, `InspirationFilters.tsx`, `handlers.ts`).
 
 ---
 
-**Last Updated:** 2026-07-27 (Arc 2 authored — Days 15–28 added, §1a env blockers refreshed, §3 rewritten) · **Prior:** 2026-06-29 (created, Arc 1)
+**Last Updated:** 2026-07-28 (Day 15 marked ✅ COMPLETE, pointer advanced to Day 16, §3 `templates.ts` fabricated-data item resolved) · **Prior:** 2026-07-27 (Arc 2 authored — Days 15–28 added, §1a env blockers refreshed, §3 rewritten) · 2026-06-29 (created, Arc 1)
 **Source:** Arc 1 was grounded by a 6-agent research sweep over PRODUCT_VISION, V1_IMPLEMENTATION_PLAN, FUTURE_IMPLEMENTATION, PRODUCTION_ROADMAP, REFACTOR_PLAN, LAUNCH_CHECKLIST + a live-surface audit. Arc 2 is grounded in a direct read of the live tree on 2026-07-27: `prisma/schema.prisma` (no `Message`/`Thread`/`PushSubscription` model exists), `src/app/api/cron/route.ts` (trip-era expiry only), `src/app/api/reports/route.ts` (admin GET exists, no UI, inline `ADMIN_USER_IDS` parse), `src/lib/intent/neighborhoods.ts` (NYC-only re-export), `src/app/auth/signup/page.tsx` (still calls the legacy trip `/api/invitations`), `src/app/privacy/page.tsx` §9 (discloses that purging is not yet implemented), and `src/middleware.ts` (no `/admin` or `/venues` matcher entry).
